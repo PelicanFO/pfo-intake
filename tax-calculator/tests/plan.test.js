@@ -232,6 +232,9 @@ suite('Form 1040 drafts reconcile with the calculation', (t) => {
   const bytes = (x) => encodeURIComponent(x).replace(/%[0-9A-F]{2}/g, '_').length;
   const em = form1040EmailDocument(D, ['none', 'plan', 'compare']);
   t.ok(!/<style|display:grid|class=/.test(em) && /DO NOT FILE/.test(em), 'email version: inline styles only, still marked as a draft');
+  t.ok(/Draft 1 of 3: No planning/.test(em) && /Draft 2 of 3: With planning/.test(em) && /Draft 3 of 3: Side by side/.test(em), 'email: each draft headed with its version');
+  t.ok(/Selected strategies: [^<]*LEAP/.test(em), 'email: the planning version names its strategies');
+  t.ok(!/Draft 1 of/.test(form1040EmailDocument(D, ['plan'])) && /With planning/.test(form1040EmailDocument(D, ['plan'])), 'email with one draft: headed without a count');
   t.ok(bytes(em) < 45000 || D.drafts.every((d) => bytes(form1040EmailDocument(D, [d.id])) < 45000), 'fits the email size limit (one or two emails)');
 });
 

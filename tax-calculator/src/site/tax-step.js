@@ -732,59 +732,11 @@ export function renderTaxStep(root, fd, handlers) {
   drawOptions();
   draw();
 
-  // Plan-wide line items go in the plan (a client with no saved plan and no selection yet starts one).
-  const addDedToPlan = () => {
-    if (saved.plan) saved.plan = { ...saved.plan, ded: true };
-    else if (saved.selectMode) saved.plan = { ...EMPTY_SEL, adv: [], ded: true };
-  };
-  let t;
-  optionsEl.addEventListener('input', (e) => {
-    const el = e.target;
-    const li = lineItemEvent(e, saved);
-    if (li) {
-      if (li.toPlan) addDedToPlan();
-      clearTimeout(t);
-      t = setTimeout(() => { draw(); handlers.save({ ...saved }); }, 250);
-      return;
-    }
-    const key = el.dataset.tax;
-    if (!key) return;
-    if (key.startsWith('param:')) {
-      const [, sid, pk, kind] = key.split(':');
-      saved.params = saved.params || {};
-      saved.params[sid] = saved.params[sid] || {};
-      if (el.value === '') delete saved.params[sid][pk];
-      else saved.params[sid][pk] = kind === 'pct' ? num(el.value) / 100 : num(el.value);
-    } else if (key === 'incomeBuffer') {
-      saved.incomeBuffer = Math.min(0.9, Math.max(0, num(el.value) / 100));
-    } else if (key === 'stateRate') {
-      saved.stateRate = el.value === '' ? null : num(el.value) / 100;
-    } else if (key === 'qbiType') {
-      if (el.value) saved.qbiType = el.value; else delete saved.qbiType;
-    } else if (['augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'qbiWages'].includes(key) && el.value.trim() === '') {
-      delete saved[key]; // blank = estimated from the intake
-    } else {
-      saved[key] = num(el.value);
-    }
-    clearTimeout(t);
-    t = setTimeout(() => { draw(); handlers.save({ ...saved }); }, 250);
-  });
+  const side = asideEvents(saved, effective, optionsEl, { draw, drawOptions, save: () => handlers.save({ ...saved }) });
+  optionsEl.addEventListener('input', side.input);
   root.addEventListener('change', (e) => {
-    const el = e.target;
-    if (el.matches('[data-tx-plan]')) {
-      const P = planFor(effective());
-      const sel = { ...P.sel, adv: [...P.sel.adv] };
-      const k = el.dataset.txPlan;
-      if (k.startsWith('adv:')) {
-        const id = k.slice(4);
-        if (el.checked) sel.adv = P.ctx.setOk([...sel.adv, id]) ? [...sel.adv, id] : [id];
-        else sel.adv = sel.adv.filter((x) => x !== id);
-      } else sel[k] = el.checked;
-      saved.plan = sel;
-      draw(); handlers.save({ ...saved });
-      return;
-    }
-    if (el.matches('[data-tx-aml]')) { setAml(el); draw(); }
+    if (side.change(e)) return;
+    if (e.target.matches('[data-tx-aml]')) { setAml(e.target); draw(); }
   });
   root.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-tx-detail]')) { e.preventDefault(); e.target.click(); }
@@ -814,15 +766,80 @@ export function renderTaxStep(root, fd, handlers) {
     }
     const g = e.target.closest('[data-tx-gtab]');
     if (g) { growthTab = g.dataset.txGtab; draw(); return; }
-    if (e.target.closest('[data-tx-recommended]')) { const P = planFor(effective()); saved.plan = { ...P.rec, adv: [...P.rec.adv] }; draw(); handlers.save({ ...saved }); return; }
-    if (e.target.closest('[data-tx-clear]')) { saved.plan = { ...EMPTY_SEL, adv: [] }; draw(); handlers.save({ ...saved }); return; }
+    if (side.click(e)) return;
+    const d = e.target.closest('[data-tx-detail]');
+    if (d) { handlers.openDetail(d.dataset.txDetail, d.dataset.txDetailBlock || 'base'); return; }
+    const ed = e.target.closest('[data-tx-edit]');
+    if (ed) { handlers.editIntake(ed.dataset.txEdit); return; }
+  };
+  return { hasResults: built.income > 0, setView };
+}
+
+/**
+ * The right-hand column (Select strategies, Line items, Scenario options), shared by the tax plan page
+ * and the strategy detail pages. Edits `saved`; draw() redraws the page and the strategy list,
+ * drawOptions() the line items and options. Each handler returns true when it handled the event.
+ */
+function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
+  // Plan-wide line items go in the plan (a client with no saved plan and no selection yet starts one).
+  const addDedToPlan = () => {
+    if (saved.plan) saved.plan = { ...saved.plan, ded: true };
+    else if (saved.selectMode) saved.plan = { ...EMPTY_SEL, adv: [], ded: true };
+  };
+  let t;
+  const later = () => { save(); clearTimeout(t); t = setTimeout(draw, 250); };
+  const now = () => { clearTimeout(t); draw(); save(); };
+  const input = (e) => {
+    const el = e.target;
+    const li = lineItemEvent(e, saved);
+    if (li) { if (li.toPlan) addDedToPlan(); later(); return true; }
+    const key = el.dataset.tax;
+    if (!key) return false;
+    if (key.startsWith('param:')) {
+      const [, sid, pk, kind] = key.split(':');
+      saved.params = saved.params || {};
+      saved.params[sid] = saved.params[sid] || {};
+      if (el.value === '') delete saved.params[sid][pk];
+      else saved.params[sid][pk] = kind === 'pct' ? num(el.value) / 100 : num(el.value);
+    } else if (key === 'incomeBuffer') {
+      saved.incomeBuffer = Math.min(0.9, Math.max(0, num(el.value) / 100));
+    } else if (key === 'stateRate') {
+      saved.stateRate = el.value === '' ? null : num(el.value) / 100;
+    } else if (key === 'qbiType') {
+      if (el.value) saved.qbiType = el.value; else delete saved.qbiType;
+    } else if (['augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'qbiWages'].includes(key) && el.value.trim() === '') {
+      delete saved[key]; // blank = estimated from the intake
+    } else {
+      saved[key] = num(el.value);
+    }
+    later();
+    return true;
+  };
+  const change = (e) => {
+    const el = e.target;
+    if (!el.matches('[data-tx-plan]')) return false;
+    const P = planFor(effective());
+    const sel = { ...P.sel, adv: [...P.sel.adv] };
+    const k = el.dataset.txPlan;
+    if (k.startsWith('adv:')) {
+      const id = k.slice(4);
+      if (el.checked) sel.adv = P.ctx.setOk([...sel.adv, id]) ? [...sel.adv, id] : [id];
+      else sel.adv = sel.adv.filter((x) => x !== id);
+    } else sel[k] = el.checked;
+    saved.plan = sel;
+    now();
+    return true;
+  };
+  const click = (e) => {
+    if (e.target.closest('[data-tx-recommended]')) { const P = planFor(effective()); saved.plan = { ...P.rec, adv: [...P.rec.adv] }; now(); return true; }
+    if (e.target.closest('[data-tx-clear]')) { saved.plan = { ...EMPTY_SEL, adv: [] }; now(); return true; }
     const add = e.target.closest('[data-tx-add]');
     if (add) {
       const P = planFor(effective());
       const sel = { ...P.sel, adv: [...P.sel.adv] };
       const k = add.dataset.txAdd;
       if (k.startsWith('adv:')) { const id = k.slice(4); sel.adv = P.ctx.setOk([...sel.adv, id]) ? [...sel.adv, id] : [id]; } else sel[k] = true;
-      saved.plan = sel; draw(); handlers.save({ ...saved }); return;
+      saved.plan = sel; now(); return true;
     }
     const ap = e.target.closest('[data-tx-apply]');
     if (ap) {
@@ -830,34 +847,28 @@ export function renderTaxStep(root, fd, handlers) {
       const key = kind === 'db' ? 'dbContribution' : 'rothConversion';
       saved[key] = +amount;
       if (saved.plan) saved.plan = { ...saved.plan, [kind]: true };
-      const input = optionsEl.querySelector(`[data-tax="${key}"]`);
-      if (input) input.value = commas(+amount);
-      draw(); handlers.save({ ...saved });
-      return;
+      const inp = optionsEl.querySelector(`[data-tax="${key}"]`);
+      if (inp) inp.value = commas(+amount);
+      now(); return true;
     }
     const li = lineItemEvent(e, saved);
     if (li) {
       if (li.toPlan) addDedToPlan();
-      drawOptions(); draw(); handlers.save({ ...saved });
+      drawOptions(); now();
       const f = li.focus && optionsEl.querySelector(`[data-tx-li="${li.focus}"]`);
       if (f) f.focus();
-      return;
+      return true;
     }
-    if (e.target.closest('[data-tx-autodb]')) { delete saved.dbContribution; drawOptions(); draw(); handlers.save({ ...saved }); return; }
-    const d = e.target.closest('[data-tx-detail]');
-    if (d) { handlers.openDetail(d.dataset.txDetail, d.dataset.txDetailBlock || 'base'); return; }
-    const ed = e.target.closest('[data-tx-edit]');
-    if (ed) { handlers.editIntake(ed.dataset.txEdit); return; }
-    const reset = e.target.closest('[data-tx-reset]');
-    if (reset) {
+    if (e.target.closest('[data-tx-autodb]')) { delete saved.dbContribution; drawOptions(); now(); return true; }
+    if (e.target.closest('[data-tx-reset]')) {
       delete saved.params;
       delete saved.planningFee;
       for (const k of ['augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'qbiType', 'qbiWages']) delete saved[k];
-      drawOptions();
-      draw(); handlers.save({ ...saved });
+      drawOptions(); now(); return true;
     }
+    return false;
   };
-  return { hasResults: built.income > 0, setView };
+  return { input, change, click };
 }
 
 function profileChips(a) {
@@ -1120,13 +1131,13 @@ function simplifyWarning(w) {
   return w;
 }
 
-function optionsHTML(built, saved, fd) {
+function optionsHTML(built, saved, fd, { addScope = 'plan' } = {}) {
   const m = built.model;
   const field = (key, label, value, hint, kind = 'money') => `<label class="tx-field"><span>${esc(label)}</span>
     <span class="tx-input tx-${kind}"><input type="text" inputmode="decimal" data-tax="${key}" ${kind === 'money' ? 'data-money' : ''} value="${esc(value)}" placeholder="0"></span>
     ${hint ? `<small>${hint}</small>` : ''}</label>`;
   const taxDeferred = taxDeferredBalance(fd);
-  let html = `<section class="tx-card tx-items tx-items-aside">${lineItemsEditorHTML(saved, { cls: 'tx-li-narrow' })}</section>
+  let html = `<section class="tx-card tx-items tx-items-aside">${lineItemsEditorHTML(saved, { cls: 'tx-li-narrow', addScope })}</section>
     <section class="tx-card tx-options"><h3>Scenario options</h3>`;
   html += field('incomeBuffer', 'Income buffer', +(m.incomeBuffer * 100).toFixed(2), 'Share of income each strategy leaves un-offset, in case actual income comes in lower.', 'pct');
   if (built.stateCode === 'CUSTOM') {
@@ -1273,117 +1284,118 @@ const pillsHTML = (groups) => `<div class="tx-pillgroups">${groups.filter(([, ps
 /**
  * @param handlers { select(scenarioId, block), save(taxInputs) }
  */
-export function renderTaxDetail(root, fdIn, { scenario = null, block = 'base' } = {}, handlers) {
-  const fd = withAutoDb(fdIn);
-  const a = analyze(fd);
-  const { model, comparison: cmp } = a;
-  const { ctx, aug, pay } = contextFor(fd, a);
-  const blocks = blocksFor(model);
-  if (!blocks.includes(block)) block = 'base';
-  const extras = [aug, pay].filter((x) => x.applies);
-  const extra = extras.find((x) => x.id === scenario) || null;
-  // scenario 'none' with block db is the owner's benefit plan on its own.
-  const foundationOnly = !extra && scenario === 'none' && FOUNDATIONAL.includes(block);
-  if (!extra && !foundationOnly && !(scenario in ADV_OF && scenario !== 'none')) {
-    const best = strategyRows(cmp, block).find((r) => r.applies && ADV_OF[r.id]);
-    scenario = best ? best.id : 'film';
-  }
-  if (extra) block = 'base';
-  const cur = extra ? extra.id : scenario;
-  const sel = detailSel(cur, block);
-  const plan = computePlan(ctx, sel);
-  const res = plan.res;
-  const none = cmp.blocks.base.scenarios.none;
-  const pv = hasRoth(block) ? cmp.roth.pvRmdTax : 0;
-  const before = none.rows.totalOutlay + pv;
-  const savings = plan.savings;
-
-  const applies = new Set(strategyRows(cmp, 'base').filter((r) => r.applies && r.savings > 0.5).map((r) => r.id));
-  const pill = (id, b, label) => `<button type="button" data-tx-pick="${id}"${b ? ` data-tx-pick-block="${b}"` : ''} aria-selected="${id === cur && (!b || b === block || !!extra)}">${esc(label)}</button>`;
-  const tabs = pillsHTML([
-    ['Foundational', [...(model.db.contribution > 0 ? [pill('none', 'db', FOUNDATION.db.label)] : []), ...extras.map((x) => pill(x.id, 'base', FOUNDATION[x.id].label))]],
-    ['Advanced', ADVANCED.filter((id) => applies.has(id) || id === cur).map((id) => pill(id, null, labelOfScenario(id)))],
-  ]);
-  const blockTabs = !extra && !foundationOnly && blocks.length > 1 ? `<div class="tx-pairbar"><span>Combine with</span><div class="tx-seg tx-seg-sm">${blocks.map((b) => `<button type="button" data-tx-pick-block="${b}" aria-selected="${b === block}">${b === 'base' ? 'Nothing' : esc(FOUNDATION[b].short)}</button>`).join('')}</div></div>` : '';
-  const label = extra ? FOUNDATION[extra.id].label : foundationOnly ? FOUNDATION[block].label : block !== 'base' ? `${labelOfScenario(scenario)} + ${FOUNDATION[block].short}` : labelOfScenario(scenario);
-  const warnings = (extra ? [] : res.warnings).map(simplifyWarning);
+export function renderTaxDetail(root, fdIn, { scenario: scenarioIn = null, block: blockIn = 'base' } = {}, handlers) {
   const saved = { ...(fdIn.__tax || {}) };
+  const effective = () => withAutoDb({ ...fdIn, __tax: saved });
+  root.innerHTML = `<div class="txd-top"></div><div class="tx-layout"><div class="txd-main"></div><aside class="tx-aside"><div class="txd-builder"></div><div class="txd-options"></div></aside></div>`;
+  const topEl = root.querySelector('.txd-top'), mainEl = root.querySelector('.txd-main');
+  const builderEl = root.querySelector('.txd-builder'), optionsEl = root.querySelector('.txd-options');
+  let cur, block, foundationOnly, extra, addScope = 'plan';
 
-  // How it's calculated.
-  let how;
-  if (extra) {
-    const itemLines = plan.items.map((d) => [d.label || ITEM_KIND_LABEL[d.kind], ITEM_KIND_LABEL[d.kind].toLowerCase(), d.kind === 'cost' ? -d.amount : d.amount]);
-    how = `<table class="tx-how">${[...extra.lines, ...itemLines].map(([l, c, v]) => `<tr><th>${esc(l)}</th><td>${esc(c)}</td><td>${v < 0 ? '−' : ''}${money(Math.abs(v))}</td></tr>`).join('')}
-      <tr class="total"><th>Estimated savings</th><td></td><td>${money(savings)}</td></tr></table>
-      <p class="tx-foot">${esc(extraRequirements(extra))}</p>`;
-  } else {
-    const sizing = res.ledger.sections.filter((s) => /sizing/i.test(s.title))
-      .flatMap((s) => s.lines).filter((l) => l.amount !== null && l.label !== 'Defined benefit plan contribution' && l.label !== 'Roth conversion');
-    const sizingHTML = sizing.length ? `<table class="tx-how">${sizing.map((l) => `<tr><th>${esc(relabel(l.label))}</th><td>${esc(l.calc || '')}</td><td>${fmtLine(l)}</td></tr>`).join('')}</table>` : '';
-    const costs = res.costs.filter((c) => c.kind !== 'retirement' && Math.abs(c.amount) >= 0.5)
-      .map((c) => `<tr><th>${esc(relabel(c.label))}</th><td>${esc(c.calc || '')}</td><td>${money(c.amount)}</td></tr>`).join('');
-    how = `${sizingHTML ? `<h4>Sizing</h4>${sizingHTML}` : ''}
-      ${costs ? `<h4>Contribution</h4><table class="tx-how">${costs}</table>` : ''}
-      <h4>Tax · ${esc(FILING_LABEL[model.profile.filingStatus].toLowerCase())}, ${model.year} rates</h4><table class="tx-how">${taxLines(res.return)}</table>
-      <details class="tx-full"><summary>Full calculation</summary>${fullLedger(res.ledger)}</details>`;
-  }
-
-  let growth;
-  if (extra) growth = extra.id === 'payroll' ? detailGrowthHTML('kids', a, {}, { payroll: true }, savings, pay) : growthHTML({ rows: {}, savings });
-  else if (foundationOnly && hasDb(block)) growth = detailGrowthHTML('db', a, fd, { db: true }, savings);
-  else growth = growthHTML({ ...res, savings }, { a, title: res.rows.investmentAccount > 0.5 ? 'LEAP growth over time' : '' });
-
-  const visual = !extra ? '' : extra.id === 'augusta'
-    ? `<div class="tx-xvis">${augustaVisual(extra)}<p class="tx-gsub">${extra.days} of 14 permitted days at ${money(extra.rate)} a day${extra.rateEstimated ? ` (estimated at 0.1% of the ${money(extra.homeValue)} home)` : ''}.</p></div>`
-    : `<div class="tx-xvis">${payrollVisual(extra)}</div>
-       <div class="tx-table-wrap"><table class="tx-compare"><thead><tr><th>Child</th><th>Wages</th><th>Payroll tax</th><th>Federal income tax</th></tr></thead><tbody>
-       ${extra.perChild.map((c, i) => `<tr><th scope="row">${c.age !== null ? `Age ${c.age}` : `Child ${i + 1}`}</th><td>${money(extra.wage)}</td><td>${money(c.fica * 2 + c.futa)}</td><td>${extra.wage <= extra.stdSingle ? '$0' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
-
-  root.innerHTML = `${tabs}${blockTabs}
-    <section class="tx-hero tx-hero-detail">
-      <div><div class="tx-hero-label">${esc(label)}</div>
-        <div class="tx-hero-value ${savings < 0 ? 'neg' : ''}">${savings < 0 ? '−' : ''}${money(Math.abs(savings)).replace('−', '')}</div>
-        <div class="tx-hero-sub">${hasRoth(block) ? 'estimated savings vs. not converting' : 'estimated tax savings'} · ${esc(a.taxYear.short)}</div></div>
-      <div class="tx-hero-side"><div><span>Total tax liability</span><b>${money(before)} → ${money(plan.liability)}</b></div></div>
-    </section>
-    ${warnings.length ? `<ul class="tx-warnlist">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-    <section class="tx-card tx-items">${lineItemsEditorHTML(saved, { scopes: selKeys(sel), addScope: sel.adv[0] || selKeys(sel)[0], cls: 'tx-li-wide' })}</section>
-    ${extra ? `<section class="tx-card"><h3>How it works</h3><p class="tx-gsub">${esc(CLIENT_BLURB[extra.id])}</p>${visual}</section>` : ''}
-    <section class="tx-card"><h3>Without vs. with ${esc(label)}</h3>
-      <div class="tx-viz tx-viz-detail">${beforeAfter(before, plan.liability, 'With strategy')}</div>
-      <div class="tx-table-wrap"><table class="tx-compare tx-breakdown"><thead><tr><th></th><th>No planning</th><th>${esc(label)}</th><th>Change</th></tr></thead>
-      <tbody>${breakdownRows(ctx, plan, pv)}</tbody></table></div>
-      <div class="tx-savings-line"><span>Estimated savings</span><b class="${savings < 0 ? 'down' : 'up'}">${money(savings)}</b></div>
-    </section>
-    ${growth}
-    <section class="tx-card"><h3>How it's calculated</h3>${how}</section>`;
-
-  const redraw = (focusKey = null) => {
-    // Keep the cursor where it was while the page redraws.
-    const el = document.activeElement;
-    const key = focusKey || (el && el.dataset ? el.dataset.txLi : null);
-    const pos = !focusKey && key && el.selectionStart !== undefined ? el.selectionStart : null;
-    handlers.select(cur, block);
-    if (key) {
-      const again = root.querySelector(`[data-tx-li="${key}"]`);
-      if (again) { again.focus(); if (pos !== null && again.setSelectionRange) try { again.setSelectionRange(pos, pos); } catch (e) { /* select */ } }
+  const draw = () => {
+    let scenario = scenarioIn;
+    block = blockIn;
+    const fd = effective();
+    const a = analyze(fd);
+    const { model, comparison: cmp } = a;
+    const { ctx, aug, pay } = contextFor(fd, a);
+    const blocks = blocksFor(model);
+    if (!blocks.includes(block)) block = 'base';
+    const extras = [aug, pay].filter((x) => x.applies);
+    extra = extras.find((x) => x.id === scenario) || null;
+    // scenario 'none' with block db is the owner's benefit plan on its own.
+    foundationOnly = !extra && scenario === 'none' && FOUNDATIONAL.includes(block);
+    if (!extra && !foundationOnly && !(scenario in ADV_OF && scenario !== 'none')) {
+      const best = strategyRows(cmp, block).find((r) => r.applies && ADV_OF[r.id]);
+      scenario = best ? best.id : 'film';
     }
+    if (extra) block = 'base';
+    cur = extra ? extra.id : scenario;
+    const sel = detailSel(cur, block);
+    addScope = sel.adv[0] || selKeys(sel)[0] || 'plan';
+    const plan = computePlan(ctx, sel);
+    const res = plan.res;
+    const none = cmp.blocks.base.scenarios.none;
+    const pv = hasRoth(block) ? cmp.roth.pvRmdTax : 0;
+    const before = none.rows.totalOutlay + pv;
+    const savings = plan.savings;
+
+    const applies = new Set(strategyRows(cmp, 'base').filter((r) => r.applies && r.savings > 0.5).map((r) => r.id));
+    const pill = (id, b, label) => `<button type="button" data-tx-pick="${id}"${b ? ` data-tx-pick-block="${b}"` : ''} aria-selected="${id === cur && (!b || b === block || !!extra)}">${esc(label)}</button>`;
+    const tabs = pillsHTML([
+      ['Foundational', [...(model.db.contribution > 0 ? [pill('none', 'db', FOUNDATION.db.label)] : []), ...extras.map((x) => pill(x.id, 'base', FOUNDATION[x.id].label))]],
+      ['Advanced', ADVANCED.filter((id) => applies.has(id) || id === cur).map((id) => pill(id, null, labelOfScenario(id)))],
+    ]);
+    const blockTabs = !extra && !foundationOnly && blocks.length > 1 ? `<div class="tx-pairbar"><span>Combine with</span><div class="tx-seg tx-seg-sm">${blocks.map((b) => `<button type="button" data-tx-pick-block="${b}" aria-selected="${b === block}">${b === 'base' ? 'Nothing' : esc(FOUNDATION[b].short)}</button>`).join('')}</div></div>` : '';
+    const label = extra ? FOUNDATION[extra.id].label : foundationOnly ? FOUNDATION[block].label : block !== 'base' ? `${labelOfScenario(scenario)} + ${FOUNDATION[block].short}` : labelOfScenario(scenario);
+    const warnings = (extra ? [] : res.warnings).map(simplifyWarning);
+
+    // How it's calculated.
+    let how;
+    if (extra) {
+      const itemLines = plan.items.map((d) => [d.label || ITEM_KIND_LABEL[d.kind], ITEM_KIND_LABEL[d.kind].toLowerCase(), d.kind === 'cost' ? -d.amount : d.amount]);
+      how = `<table class="tx-how">${[...extra.lines, ...itemLines].map(([l, c, v]) => `<tr><th>${esc(l)}</th><td>${esc(c)}</td><td>${v < 0 ? '−' : ''}${money(Math.abs(v))}</td></tr>`).join('')}
+        <tr class="total"><th>Estimated savings</th><td></td><td>${money(savings)}</td></tr></table>
+        <p class="tx-foot">${esc(extraRequirements(extra))}</p>`;
+    } else {
+      const sizing = res.ledger.sections.filter((s) => /sizing/i.test(s.title))
+        .flatMap((s) => s.lines).filter((l) => l.amount !== null && l.label !== 'Defined benefit plan contribution' && l.label !== 'Roth conversion');
+      const sizingHTML = sizing.length ? `<table class="tx-how">${sizing.map((l) => `<tr><th>${esc(relabel(l.label))}</th><td>${esc(l.calc || '')}</td><td>${fmtLine(l)}</td></tr>`).join('')}</table>` : '';
+      const costs = res.costs.filter((c) => c.kind !== 'retirement' && Math.abs(c.amount) >= 0.5)
+        .map((c) => `<tr><th>${esc(relabel(c.label))}</th><td>${esc(c.calc || '')}</td><td>${money(c.amount)}</td></tr>`).join('');
+      how = `${sizingHTML ? `<h4>Sizing</h4>${sizingHTML}` : ''}
+        ${costs ? `<h4>Contribution</h4><table class="tx-how">${costs}</table>` : ''}
+        <h4>Tax · ${esc(FILING_LABEL[model.profile.filingStatus].toLowerCase())}, ${model.year} rates</h4><table class="tx-how">${taxLines(res.return)}</table>
+        <details class="tx-full"><summary>Full calculation</summary>${fullLedger(res.ledger)}</details>`;
+    }
+
+    let growth;
+    if (extra) growth = extra.id === 'payroll' ? detailGrowthHTML('kids', a, {}, { payroll: true }, savings, pay) : growthHTML({ rows: {}, savings });
+    else if (foundationOnly && hasDb(block)) growth = detailGrowthHTML('db', a, fd, { db: true }, savings);
+    else growth = growthHTML({ ...res, savings }, { a, title: res.rows.investmentAccount > 0.5 ? 'LEAP growth over time' : '' });
+
+    const visual = !extra ? '' : extra.id === 'augusta'
+      ? `<div class="tx-xvis">${augustaVisual(extra)}<p class="tx-gsub">${extra.days} of 14 permitted days at ${money(extra.rate)} a day${extra.rateEstimated ? ` (estimated at 0.1% of the ${money(extra.homeValue)} home)` : ''}.</p></div>`
+      : `<div class="tx-xvis">${payrollVisual(extra)}</div>
+         <div class="tx-table-wrap"><table class="tx-compare"><thead><tr><th>Child</th><th>Wages</th><th>Payroll tax</th><th>Federal income tax</th></tr></thead><tbody>
+         ${extra.perChild.map((c, i) => `<tr><th scope="row">${c.age !== null ? `Age ${c.age}` : `Child ${i + 1}`}</th><td>${money(extra.wage)}</td><td>${money(c.fica * 2 + c.futa)}</td><td>${extra.wage <= extra.stdSingle ? '$0' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+
+    topEl.innerHTML = `${tabs}${blockTabs}`;
+    mainEl.innerHTML = `
+      <section class="tx-hero tx-hero-detail">
+        <div><div class="tx-hero-label">${esc(label)}</div>
+          <div class="tx-hero-value ${savings < 0 ? 'neg' : ''}">${savings < 0 ? '−' : ''}${money(Math.abs(savings)).replace('−', '')}</div>
+          <div class="tx-hero-sub">${hasRoth(block) ? 'estimated savings vs. not converting' : 'estimated tax savings'} · ${esc(a.taxYear.short)}</div></div>
+        <div class="tx-hero-side"><div><span>Total tax liability</span><b>${money(before)} → ${money(plan.liability)}</b></div></div>
+      </section>
+      ${warnings.length ? `<ul class="tx-warnlist">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+      ${extra ? `<section class="tx-card"><h3>How it works</h3><p class="tx-gsub">${esc(CLIENT_BLURB[extra.id])}</p>${visual}</section>` : ''}
+      <section class="tx-card"><h3>Without vs. with ${esc(label)}</h3>
+        <div class="tx-viz tx-viz-detail">${beforeAfter(before, plan.liability, 'With strategy')}</div>
+        <div class="tx-table-wrap"><table class="tx-compare tx-breakdown"><thead><tr><th></th><th>No planning</th><th>${esc(label)}</th><th>Change</th></tr></thead>
+        <tbody>${breakdownRows(ctx, plan, pv)}</tbody></table></div>
+        <div class="tx-savings-line"><span>Estimated savings</span><b class="${savings < 0 ? 'down' : 'up'}">${money(savings)}</b></div>
+      </section>
+      ${growth}
+      <section class="tx-card"><h3>How it's calculated</h3>${how}</section>`;
+
+    const P = planFor(fd);
+    builderEl.innerHTML = a.income > 0 ? builderHTML(P, suggestions(fd)) : '';
   };
-  const commit = () => { if (handlers.save) handlers.save({ ...saved }); };
-  const click = detailClick(cur, block, foundationOnly || !!extra, handlers);
+  const drawOptions = () => { const f = effective(); optionsEl.innerHTML = optionsHTML(intakeToModel(f), f.__tax || {}, f, { addScope }); };
+  draw();
+  drawOptions();
+
+  const side = asideEvents(saved, effective, optionsEl, { draw, drawOptions, save: () => { if (handlers.save) handlers.save({ ...saved }); } });
+  optionsEl.oninput = side.input;
+  root.onchange = (e) => {
+    if (side.change(e)) return;
+    if (e.target.matches('[data-tx-aml]')) { setAml(e.target); draw(); }
+  };
   root.onclick = (e) => {
-    const li = lineItemEvent(e, saved);
-    if (li) { commit(); redraw(li.focus || null); return; }
-    click(e);
+    if (side.click(e)) return;
+    detailClick(cur, block, foundationOnly || !!extra, handlers)(e);
   };
-  let t;
-  root.oninput = (e) => {
-    const li = lineItemEvent(e, saved);
-    if (!li) return;
-    clearTimeout(t);
-    t = setTimeout(() => { commit(); redraw(); }, li.field === 'label' ? 600 : 350);
-  };
-  root.onchange = (e) => { if (e.target.matches('[data-tx-aml]')) { setAml(e.target); handlers.select(cur, block); } };
 }
 
 function detailClick(scenario, block, foundationOnly, handlers) {
@@ -1591,11 +1603,16 @@ export function form1040Drafts(fdIn, clientName = '') {
     basis: a.taxYear.basis === 'prior' ? `based on ${a.taxYear.year} income` : '' };
   const none = a.comparison.blocks.base.scenarios.none;
   const draft = (id, label, res, i, extra = {}) => ({ id, label, ...extra, html: form1040HTML(res, { ...info, ...i }), email: form1040HTML(res, { ...info, ...i }, { email: true }) });
-  const drafts = [{ ...draft('none', 'No planning', none, { scenario: 'Draft · no planning' }), lines: form1040Lines(none).lines }];
+  // version / sub: the heading each draft gets in the email, so it's clear which one is which.
+  const drafts = [{ ...draft('none', 'No planning', none, { scenario: 'Draft · no planning' },
+    { version: 'No planning', sub: 'No tax strategies: standard items only.' }), lines: form1040Lines(none).lines }];
   if (P.mode !== 'none' && P.plan.savings > 0.5) {
-    const label = `With ${planNames(P.sel).join(' + ')}`;
-    drafts.push({ ...draft('plan', label, P.plan.res, { scenario: `Draft · ${label.toLowerCase()}` }), lines: form1040Lines(P.plan.res).lines });
-    drafts.push(draft('compare', 'Side by side', [none, P.plan.res], { scenario: `Draft · no planning vs. ${label.toLowerCase()}`, columns: ['No planning', 'With plan'] }, { tab: 'Side by side' }));
+    const names = planNames(P.sel).join(' + ');
+    const label = `With ${names}`;
+    drafts.push({ ...draft('plan', label, P.plan.res, { scenario: `Draft · ${label.toLowerCase()}` },
+      { version: 'With planning', sub: `Selected strategies: ${names}.` }), lines: form1040Lines(P.plan.res).lines });
+    drafts.push(draft('compare', 'Side by side', [none, P.plan.res], { scenario: `Draft · no planning vs. ${label.toLowerCase()}`, columns: ['No planning', 'With plan'] },
+      { tab: 'Side by side', version: 'Side by side: no planning vs. with planning', sub: `With planning = ${names}.` }));
   }
   return { client: name, year: a.model.year, drafts, css: FORM1040_CSS, hasPlan: drafts.length > 1, advisorEmail: String(fd.advisor_email || '').trim() };
 }
@@ -1610,7 +1627,12 @@ body{margin:16px;background:#fff;-webkit-print-color-adjust:exact;print-color-ad
 /** The drafts as an email body: tables with inline styles only. */
 export function form1040EmailDocument(D, ids = ['none', 'plan']) {
   const list = D.drafts.filter((d) => ids.includes(d.id));
-  return `<div style="background:#f7f4ef;padding:16px;">${list.map((d) => d.email).join('')}</div>`;
+  const n = list.length;
+  const banner = (d, i) => `<table cellpadding="0" cellspacing="0" style="width:100%;max-width:${d.id === 'compare' ? 820 : 680}px;margin:0 auto;border-collapse:collapse;"><tr>
+    <td style="background:#0f2535;color:#fff;padding:10px 12px;font:bold 16px Arial,sans-serif;">${n > 1 ? `Draft ${i + 1} of ${n}: ` : ''}${esc(d.version || d.label)}</td></tr>
+    ${d.sub ? `<tr><td style="background:#b08d57;color:#fff;padding:5px 12px;font:12px Arial,sans-serif;">${esc(d.sub)}</td></tr>` : ''}</table>`;
+  const contents = n > 1 ? `<p style="max-width:680px;margin:0 auto 14px;font:13px Arial,sans-serif;color:#111;">This email has ${n} draft Form 1040s: ${list.map((d, i) => `<b>${i + 1}. ${esc(d.version || d.label)}</b>`).join(' · ')}.</p>` : '';
+  return `<div style="background:#f7f4ef;padding:16px;">${contents}${list.map((d, i) => banner(d, i) + d.email).join('')}</div>`;
 }
 
 let draftTab = 'none', draftEmailOpen = false, draftEmailTo = null;
@@ -1627,7 +1649,7 @@ function draftsHTML(D) {
       <div class="tx-draft-actions"><button type="button" class="btn btn-sm" data-tx-draft-print="one">Download PDF</button>
         ${D.hasPlan ? '<button type="button" class="btn btn-sm" data-tx-draft-print="both">Download both</button>' : ''}
         <button type="button" class="btn btn-sm btn-primary" data-tx-draft-email>Email drafts</button></div></div>
-    ${draftEmailOpen ? `<div class="tx-draft-email"><input type="email" data-tx-draft-to placeholder="name@pelicanfo.com" value="${esc(draftEmailTo ?? D.advisorEmail ?? '')}" aria-label="Send to">
+    ${draftEmailOpen ? `<div class="tx-draft-email"><input type="email" data-tx-draft-to placeholder="Email address" value="${esc(draftEmailTo ?? D.advisorEmail ?? '')}" aria-label="Send to">
       <button type="button" class="btn btn-sm btn-primary" data-tx-draft-send>Send</button><span class="tx-draft-status"></span></div>` : ''}
     ${D.hasPlan ? '' : '<p class="tx-gsub">Select strategies to add a draft with the plan.</p>'}
     <div class="tx-draft-sheet">${cur.html}</div>`;

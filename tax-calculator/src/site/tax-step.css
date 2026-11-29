@@ -564,3 +564,8 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .tx-draft-email input { flex: 1; min-width: 220px; max-width: 360px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font: 14px 'DM Sans', sans-serif; }
 .tx-draft-status { font-size: 12.5px; } .tx-draft-status.ok { color: var(--green); } .tx-draft-status.err { color: var(--red-s); }
 .tx-draftbar .tx-seg { margin: 0; }
+/* Select strategies and Scenario options carry the same gold ribbon as Line items. */
+.tx-builder, .tx-options { border-left: 3px solid var(--gold); }
+/* Strategy details: the right-hand column sits below the sticky header bar. */
+#view-taxdetail .tx-aside { top: 68px; max-height: calc(100vh - 80px); }
+#view-taxdetail .txd-main > :first-child { margin-top: 0; }
