@@ -30,6 +30,8 @@ export const BLOCKS = [
   { id: 'dbRoth', label: 'With DB plan + Roth conversion', short: 'DB + Roth', description: 'Same strategies with a defined benefit plan contribution and a Roth conversion in the same year, compared with neither (and paying tax on IRA withdrawals later).' },
 ];
 
+const ITEM_KIND_NAME = { w2: 'W-2 income', options: 'Stock option income', bizIncome: 'Business income', stcg: 'Short-term capital gain', ltcg: 'Long-term capital gain', interest: 'Interest', qdiv: 'Qualified dividends', odiv: 'Non-qualified dividends', other: 'Other income', itemized: 'Itemized deduction', capitalLoss: 'Capital loss', credit: 'Tax credit' };
+
 export function scenarioById(id, custom = []) {
   return SCENARIOS.find((s) => s.id === id) || custom.find((s) => s.id === id);
 }
@@ -51,22 +53,41 @@ export function situationFor(model, blockId) {
     s.income.otherOrdinary += +p.otherIncome;
     s.otherOrdinaryItems.push({ label: 'Other income (rental, royalties, etc.)', amount: +p.otherIncome });
   }
-  // Other deductions the advisor adds to the plan (e.g. cost segregation, equipment). Business ones are
-  // ordinary business expenses: they lower business income, QBI and self-employment earnings. Personal
-  // ones (e.g. cost seg on a rental with real-estate-professional status) lower ordinary income.
-  for (const d of p.extraDeductions || []) {
+  // Line items the advisor adds (site: profile.extraItems; extraDeductions before v1.17.2). Income
+  // kinds add to the client's income; business deductions are ordinary business expenses (they lower
+  // business income, QBI and self-employment earnings); personal deductions lower ordinary income;
+  // itemized deductions join Schedule A; capital losses and credits go where the strategies' do.
+  const extra = [...(p.extraItems || []), ...(p.extraDeductions || [])];
+  const itemized = [];
+  for (const d of extra) {
     const amt = +d.amount || 0;
     if (!(amt > 0)) continue;
-    if (d.kind === 'business') {
-      s.income.business -= amt;
-      s.businessIncomeAdjustments.push({ label: `Less ${d.label || 'business deduction'}`, amount: amt, calc: 'additional business deduction', expense: true });
-    } else {
-      s.income.otherOrdinary -= amt;
-      s.otherOrdinaryItems.push({ label: `Less ${d.label || 'personal deduction'}`, amount: -amt, calc: 'additional deduction' });
+    const label = d.label || ITEM_KIND_NAME[d.kind] || 'Line item';
+    switch (d.kind) {
+      case 'w2': case 'options': s.income.w2 += amt; break;
+      case 'bizIncome': s.income.business += amt; break;
+      case 'stcg': s.income.stcg += amt; break;
+      case 'ltcg': s.income.ltcg += amt; break;
+      case 'interest': s.income.interest += amt; break;
+      case 'qdiv': s.income.qualifiedDividends += amt; break;
+      case 'odiv': s.income.nonqualifiedDividends += amt; break;
+      case 'other': s.income.otherOrdinary += amt; s.otherOrdinaryItems.push({ label, amount: amt, calc: 'line item' }); break;
+      case 'itemized': itemized.push(amt); break;
+      case 'capitalLoss': s.capitalLosses.push({ id: 'item', label, amount: amt, calc: 'line item' }); break;
+      case 'credit': s.credits.push({ id: 'item', label, amount: amt, calc: 'line item' }); break;
+      case 'business':
+        s.income.business -= amt;
+        s.businessIncomeAdjustments.push({ label: `Less ${d.label || 'business deduction'}`, amount: amt, calc: 'additional business deduction', expense: true });
+        break;
+      case 'personal':
+        s.income.otherOrdinary -= amt;
+        s.otherOrdinaryItems.push({ label: `Less ${d.label || 'personal deduction'}`, amount: -amt, calc: 'additional deduction' });
+        break;
+      default: break; // costs are paid out, not on the return
     }
   }
   s.propertyTax = +p.propertyTax || 0;
-  s.otherItemized = +p.otherItemized || 0;
+  s.otherItemized = (+p.otherItemized || 0) + itemized.reduce((t, x) => t + x, 0);
   s.businessType = p.businessType || 'passthrough';
   s.qbiType = p.qbiType || 'sstb';
   s.qbiWages = p.qbiWages ?? null;
@@ -129,6 +150,12 @@ export class ScenarioContext {
       amount = current.taxableIncome - top;
       how = `taxable income ${money(current.taxableIncome)} − ${money(top)} (top of the ${pct(spec.fillToBracket, 0)} bracket)`;
     } else [amount, how] = auto();
+    // Income buffer: a share of the income is left un-offset, in case the client's actual income comes
+    // in lower (manual amounts are used as entered).
+    if (typeof spec !== 'number' && this.buffer > 0 && amount > 0) {
+      amount *= 1 - this.buffer;
+      how = `${how}, less the ${pct(this.buffer, 0)} income buffer`;
+    }
     amount = this.clamp(amount, what);
     this.lastSizing = how;
     this.log.line(what, amount, { calc: how, kind: 'input' });
@@ -147,6 +174,7 @@ export function runScenario(model, blockId, scenario) {
   const sit = situationFor(model, blockId);
   const log = new Ledger(`${scenario.label} — ${BLOCKS.find((b) => b.id === blockId)?.label || blockId}`);
   const ctx = new ScenarioContext(sit, rules, log);
+  ctx.buffer = Math.min(0.9, Math.max(0, +model.incomeBuffer || 0));
   log.section('Strategy sizing', scenario.steps.length ? scenario.steps.map((s) => STRATEGIES[s.strategy].name).join(' → ') : 'No strategies');
   if (blockId === 'db' || blockId === 'dbRoth') log.line('Defined benefit plan contribution', +model.db.contribution || 0, { kind: 'input', excel: 'DB comparison!C2' });
   if (blockId === 'roth' || blockId === 'dbRoth') log.line('Roth conversion', +model.roth.conversion || 0, { kind: 'input', excel: 'Roth comparison!C2' });

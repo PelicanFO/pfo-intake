@@ -576,7 +576,7 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
           <div style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:600;color:var(--navy);letter-spacing:.01em;" id="tax-client-title"></div>
         </div>
         <div style="display:flex;gap:7px;flex-wrap:wrap;">
-          <button class="btn btn-sm" id="tax-1040-btn">Form 1040 drafts</button>
+          <button class="btn btn-sm btn-primary" id="tax-1040-btn">Form 1040 drafts</button>
           <button class="btn btn-sm" id="tax-detail-btn">Detailed results</button>
         </div>
       </div>
@@ -592,25 +592,6 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
         <button class="btn btn-primary btn-sm" id="taxdetail-back-btn">← Back to tax plan</button>
       </div>
       <div id="taxdetail-root"></div>
-    </div>
-
-    <!-- TAX STRATEGIES — FORM 1040 DRAFTS -->
-    <div id="view-tax1040" style="display:none;">
-      <div class="tx-detail-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-        <div>
-          <div style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:600;color:var(--navy);letter-spacing:.01em;" id="tax1040-client-title"></div>
-        </div>
-        <button class="btn btn-primary btn-sm" id="tax1040-back-btn">← Back to tax plan</button>
-      </div>
-      <div id="tax1040-email" class="card" style="display:none;margin-bottom:14px;padding:14px 16px;">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <label for="tax1040-email-to" style="font-size:13px;color:var(--navy);font-weight:500;">Send to</label>
-          <input type="email" id="tax1040-email-to" placeholder="name@pelicanfo.com" style="flex:1;min-width:220px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font:14px 'DM Sans',sans-serif;"/>
-          <button class="btn btn-primary btn-sm" id="tax1040-email-send">Send</button>
-        </div>
-        <div id="tax1040-email-status" style="font-size:12.5px;margin-top:6px;"></div>
-      </div>
-      <div id="tax1040-root"></div>
     </div>
 
     <!-- ANALYSIS -->
@@ -836,7 +817,7 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.17.1'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.17.2'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 const SUPABASE_URL      = 'https://ufyxthiuidnckzuxgywu.supabase.co/';
@@ -1100,7 +1081,7 @@ async function checkLogin() {
 // ══════════════════════════════════
 //  VIEWS
 // ══════════════════════════════════
-const ALL_VIEWS = ['home','clients','intake','tax','taxdetail','tax1040','analysis','prioritizer','plan','export','followup','access'];
+const ALL_VIEWS = ['home','clients','intake','tax','taxdetail','analysis','prioritizer','plan','export','followup','access'];
 let currentView = '';
 function showView(name) {
   ALL_VIEWS.forEach(v => {
@@ -1123,7 +1104,7 @@ const FLOW_STAGES = [
   {key:'prioritizer', label:'Priorities',      views:['prioritizer','analysis']},
   {key:'plan',        label:'Action plan',     views:['plan']},
   {key:'export',      label:'Review & share',  views:['export']},
-  {key:'tax',         label:'Tax strategies',  views:['tax','taxdetail','tax1040']}, // meeting 2 — kept out of the priorities and plan
+  {key:'tax',         label:'Tax strategies',  views:['tax','taxdetail']}, // meeting 2 — kept out of the priorities and plan
 ];
 let pClientId = null;          // client whose priorities (pItems) are loaded in memory
 let flowInfo = {clientId:null, formComplete:false, hasPriorities:false, hasPlan:false};
@@ -1181,7 +1162,7 @@ async function flushStageSaves() {
     clearTimeout(planSaveTimer);
     await savePlanData();
   }
-  if (currentView === 'tax' || currentView === 'taxdetail' || currentView === 'tax1040') await flushSave();
+  if (currentView === 'tax' || currentView === 'taxdetail') await flushSave();
 }
 
 async function goToStage(key) {
@@ -1228,6 +1209,8 @@ let taxFormClientId = null, taxFormRef = null;   // client (and data object) the
 const TAX_SELECT_SINCE = Date.parse('2026-11-18T08:25:32Z');
 // Clients created from v1.17.0 on are planned on current-year income (the intake's current-year
 // questions); earlier clients keep their prior-year estimates, labelled as prior year.
+// Clients created from v1.17.2 on get a 10% income buffer (strategies leave 10% of income un-offset).
+const TAX_BUFFER_SINCE = Date.parse('2026-11-29T19:35:32Z');
 const TAX_CURRENT_YEAR_SINCE = Date.parse('2026-11-29T17:55:11Z');
 const clientCreatedAt = new Map();   // client id -> created_at (ms)
 async function loadTaxFormData() {
@@ -1239,7 +1222,12 @@ async function loadTaxFormData() {
 // In-memory data can be reused only if it is still the object the tax pages loaded for this client
 // (other pages replace currentFormData; reusing another load could show a plan built from the wrong data).
 const taxFormFresh = () => taxFormClientId === currentClientId && taxFormRef === currentFormData;
-async function openTaxStep() {
+let taxStepView = null;   // { view, setView } for the tax page's plan / Form 1040 drafts switch
+function syncTaxViewBtn(v) {
+  if (taxStepView) taxStepView.view = v;
+  document.getElementById('tax-1040-btn').textContent = v === '1040' ? '← Tax plan' : 'Form 1040 drafts';
+}
+async function openTaxStep(view) {
   if (!currentClientId) return;
   if (taxDetailState.clientId !== currentClientId) taxDetailState = {scenario:null, block:'base', clientId:currentClientId};
   // Reuse in-memory data when it is already this client's (it may hold option edits not yet autosaved).
@@ -1250,6 +1238,7 @@ async function openTaxStep() {
   const stamp = {};
   if (t.selectMode === undefined && created >= TAX_SELECT_SINCE) stamp.selectMode = true;
   if (t.taxYear === undefined && created >= TAX_CURRENT_YEAR_SINCE) stamp.taxYear = 'current';
+  if (t.incomeBuffer === undefined && created >= TAX_BUFFER_SINCE) stamp.incomeBuffer = 0.1;
   if (Object.keys(stamp).length) {
     currentFormData.__tax = {...t, ...stamp};
     autosave();
@@ -1260,12 +1249,19 @@ async function openTaxStep() {
   root.innerHTML = '<div class="card" style="text-align:center;color:var(--text-muted);font-size:14px;">Calculating…</div>';
   try {
     const mod = await loadTaxModule();
+    const v = view === '1040' ? '1040' : 'plan';
     const status = mod.renderTaxStep(root, currentFormData, {
       save: inputs => { currentFormData.__tax = inputs; autosave(); },
       editIntake: sectionId => goToIntakeSection(sectionId),
       openDetail: (scenario, block) => openTaxDetail(scenario, block),
       clientName: currentClientName,
+      view: v,
+      onView: syncTaxViewBtn,
+      print: printTax1040,
+      email: sendTax1040Email,
     });
+    taxStepView = status ? {view: v, setView: status.setView} : null;
+    syncTaxViewBtn(v);
     document.getElementById('tax-detail-btn').style.display = status && status.hasResults ? '' : 'none';
     document.getElementById('tax-1040-btn').style.display = status && status.hasResults ? '' : 'none';
   } catch(e) {
@@ -1299,73 +1295,41 @@ async function openTaxDetail(scenario, block) {
 
 // Draft Form 1040s (no planning / with the selected strategies). They carry tax estimates, so like the
 // other estimates they're emailed only to the Planning Team Lead or @pelicanfo.com addresses.
-let tax1040Drafts = null;
-async function openTax1040() {
-  if (!currentClientId) return;
-  if (!taxFormFresh()) await loadTaxFormData();
-  document.getElementById('tax1040-client-title').textContent = currentClientName;
-  document.getElementById('tax1040-email').style.display = 'none';
-  const root = document.getElementById('tax1040-root');
-  try {
-    const mod = await loadTaxModule();
-    mod.renderTax1040(root, taxFormData(currentFormData, currentClientId), {
-      clientName: currentClientName,
-      print: doc => {
-        const win = window.open('', '_blank');
-        if (!win) { toast('Allow pop-ups to download the PDF.'); return; }
-        win.document.write(doc); win.document.close(); win.focus(); setTimeout(() => win.print(), 400);
-      },
-      email: D => {
-        tax1040Drafts = D;
-        const box = document.getElementById('tax1040-email');
-        box.style.display = '';
-        const to = document.getElementById('tax1040-email-to');
-        if (!to.value) to.value = advisorEmail();
-        document.getElementById('tax1040-email-status').textContent = '';
-        to.focus();
-      },
-    });
-    showView('tax1040');
-    window.scrollTo(0, 0);
-  } catch(e) {
-    console.error('1040 drafts failed:', e);
-    toast('Could not build the 1040 drafts.');
-  }
+function printTax1040(doc) {
+  const win = window.open('', '_blank');
+  if (!win) { toast('Allow pop-ups to download the PDF.'); return; }
+  win.document.write(doc); win.document.close(); win.focus(); setTimeout(() => win.print(), 400);
 }
-async function sendTax1040Email() {
-  const status = document.getElementById('tax1040-email-status');
-  const to = document.getElementById('tax1040-email-to').value.trim().toLowerCase();
-  const say = (t, c) => { status.textContent = t; status.style.color = c; };
-  if (!isEmailAddr(to)) return say('Enter an email address.', 'var(--red-s)');
-  if (!isInternalRecipient(to)) return say('Drafts can only go to the Planning Team Lead or an @pelicanfo.com address.', 'var(--red-s)');
-  const D = tax1040Drafts;
-  if (!D || !taxModule) return;
+// Returns { ok, msg } for the drafts page.
+async function sendTax1040Email(D, toRaw) {
+  const to = String(toRaw || '').trim().toLowerCase();
+  if (!isEmailAddr(to)) return {ok: false, msg: 'Enter an email address.'};
+  if (!isInternalRecipient(to)) return {ok: false, msg: 'Drafts can only go to the Planning Team Lead or an @pelicanfo.com address.'};
+  if (!D || !taxModule) return {ok: false, msg: 'Nothing to send.'};
   const today = new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
-  // One email with every draft, or one per draft when that would pass the email service's size limit.
-  const all = taxModule.form1040Document(D);
-  const parts = new Blob([all]).size <= 45000 ? [{ids: null, doc: all}] : D.drafts.map(d => ({ids: [d.id], doc: taxModule.form1040Document(D, [d.id])}));
-  if (parts.some(p => new Blob([p.doc]).size > 49000)) return say('The draft is too large to email. Use Download PDF instead.', 'var(--red-s)');
-  const btn = document.getElementById('tax1040-email-send');
-  btn.disabled = true; say('Sending…', 'var(--text-muted)');
+  // One email with the drafts (and the side-by-side), or one per draft when that passes the size limit.
+  const ids = D.drafts.map(d => d.id);
+  const all = taxModule.form1040Document(D, ids);
+  const parts = new Blob([all]).size <= 45000 ? [{ids, doc: all}] : ids.map(id => ({ids: [id], doc: taxModule.form1040Document(D, [id])}));
+  if (parts.some(p => new Blob([p.doc]).size > 49000)) return {ok: false, msg: 'The draft is too large to email. Use Download PDF instead.'};
   try {
     if (!window.emailjs) {
       await new Promise((resolve,reject)=>{ const sc=document.createElement('script'); sc.src='https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js'; sc.onload=resolve; sc.onerror=reject; document.head.appendChild(sc); });
       emailjs.init(EMAILJS_PUBLIC_KEY);
     }
     for (const p of parts) {
-      const which = p.ids ? D.drafts.find(d => d.id === p.ids[0]).label : 'no planning' + (D.hasPlan ? ' and with the plan' : '');
+      const which = p.ids.length > 1 ? 'no planning' + (D.hasPlan ? ' and with the plan' : '') : D.drafts.find(d => d.id === p.ids[0]).label;
       await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
         to_email: to, subject: 'DRAFT Form 1040 (' + which + ') — ' + currentClientName,
         html_body: p.doc, client: currentClientName, date: today, staff: staffName || '',
       });
     }
-    say('✓ Sent to ' + to + (parts.length > 1 ? ' (' + parts.length + ' emails)' : '') + '.', 'var(--green)');
+    return {ok: true, msg: '✓ Sent to ' + to + (parts.length > 1 ? ' (' + parts.length + ' emails)' : '') + '.'};
   } catch(e) {
     console.error('1040 email failed:', e);
     const why = (e && (e.text || e.message)) || 'unknown error';
-    say(/invalid.?grant|reconnect/i.test(why) ? 'Send failed: the Outlook account EmailJS sends from needs to be reconnected.' : 'Send failed: ' + why, 'var(--red-s)');
+    return {ok: false, msg: /invalid.?grant|reconnect/i.test(why) ? 'Send failed: the Outlook account EmailJS sends from needs to be reconnected.' : 'Send failed: ' + why};
   }
-  btn.disabled = false;
 }
 
 // Tax strategy estimates for Review & Share and the priorities prompt (null when there's no income).
@@ -1375,7 +1339,10 @@ function taxFormData(fd, clientId) {
   fd = fd || {};
   const t = fd.__tax || {};
   const created = clientCreatedAt.get(String(clientId));
-  return t.taxYear === undefined && created >= TAX_CURRENT_YEAR_SINCE ? {...fd, __tax: {...t, taxYear: 'current'}} : fd;
+  const add = {};
+  if (t.taxYear === undefined && created >= TAX_CURRENT_YEAR_SINCE) add.taxYear = 'current';
+  if (t.incomeBuffer === undefined && created >= TAX_BUFFER_SINCE) add.incomeBuffer = 0.1;
+  return Object.keys(add).length ? {...fd, __tax: {...t, ...add}} : fd;
 }
 function currentTaxSummary() {
   try { return (taxModule && currentClientId) ? taxModule.taxSummary(taxFormData(currentFormData, currentClientId)) : null; }
@@ -1673,9 +1640,10 @@ function wireButtons() {
   });
   document.getElementById('export-tax-btn').addEventListener('click', () => goToStage('tax'));
   document.getElementById('tax-detail-btn').addEventListener('click', () => openTaxDetail(taxDetailState.scenario, taxDetailState.block));
-  document.getElementById('tax-1040-btn').addEventListener('click', () => openTax1040());
-  document.getElementById('tax1040-back-btn').addEventListener('click', () => openTaxStep());
-  document.getElementById('tax1040-email-send').addEventListener('click', () => sendTax1040Email());
+  document.getElementById('tax-1040-btn').addEventListener('click', () => {
+    if (currentView === 'tax' && taxStepView) taxStepView.setView(taxStepView.view === '1040' ? 'plan' : '1040');
+    else openTaxStep('1040');
+  });
   document.getElementById('taxdetail-back-btn').addEventListener('click', () => openTaxStep());
 
   document.getElementById('add-cpa-form').addEventListener('submit', addCpaUser);

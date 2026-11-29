@@ -29,7 +29,12 @@ const CORPORATE_RATE = 0.21;
  */
 export const ITEM_KEYS = ['db', 'augusta', 'payroll', 'roth', 'film', 'charitable', 'leap'];
 export const ITEM_SCOPES = ['plan', ...ITEM_KEYS];
-export const ITEM_KINDS = ['business', 'personal', 'cost'];
+// Kinds (v1.17.2 adds income, itemized deductions, capital losses and credits). 'business' stays the
+// business deduction (saved before). Income on the whole plan is the client's own income: it counts in
+// the no-planning baseline and every scenario. Income on a strategy counts when that strategy is in.
+export const INCOME_KINDS = ['w2', 'options', 'bizIncome', 'stcg', 'ltcg', 'interest', 'qdiv', 'odiv', 'other'];
+export const DEDUCTION_KINDS = ['business', 'personal', 'itemized', 'capitalLoss'];
+export const ITEM_KINDS = [...INCOME_KINDS, ...DEDUCTION_KINDS, 'credit', 'cost'];
 
 /** Every line item as saved (amounts as entered), legacy saved.items included. */
 export function lineItemsOf(saved = {}) {
@@ -40,9 +45,14 @@ export function lineItemsOf(saved = {}) {
 }
 const cleanItem = (d) => ({ kind: ITEM_KINDS.includes(d.kind) ? d.kind : 'business', label: String(d.label || '').trim(), amount: Math.max(0, num(d.amount)), scope: ITEM_SCOPES.includes(d.scope) ? d.scope : 'plan' });
 
-/** The plan-wide items (the "Additional Deductions" part), cleaned: [{ kind, label, amount, scope }]. */
+/** The plan-wide planning items (the "Additional Deductions" part), cleaned: [{ kind, label, amount, scope }]. */
 export function deductionsOf(saved = {}) {
-  return lineItemsOf(saved).map(cleanItem).filter((d) => d.amount > 0.5 && d.scope === 'plan');
+  return lineItemsOf(saved).map(cleanItem).filter((d) => d.amount > 0.5 && d.scope === 'plan' && !INCOME_KINDS.includes(d.kind));
+}
+
+/** The client's extra income entered as plan-wide line items (part of the baseline). */
+export function baseIncomeItems(saved = {}) {
+  return lineItemsOf(saved).map(cleanItem).filter((d) => d.amount > 0.5 && d.scope === 'plan' && INCOME_KINDS.includes(d.kind));
 }
 
 /** Strategy items, cleaned and grouped: { key: [{ kind, label, amount, scope }] }. */
@@ -134,7 +144,9 @@ export function computePlan(ctx, sel) {
   const ded = [...planItems, ...items].filter((d) => d.kind !== 'cost');
   const itemCosts = [...planItems, ...items].filter((d) => d.kind === 'cost').reduce((s, d) => s + d.amount, 0);
   const bizOf = (xs) => xs.filter((d) => d.kind === 'business').reduce((s, d) => s + d.amount, 0);
-  if (ded.length) m.profile.extraDeductions = entity.kind === 'ccorp' ? ded.filter((d) => d.kind === 'personal') : ded;
+  // A C corp deducts business items itself (below); everything else is on the owner's return.
+  const onReturn = entity.kind === 'ccorp' ? ded.filter((d) => d.kind !== 'business') : ded;
+  if (onReturn.length) m.profile.extraItems = [...(m.profile.extraItems || []), ...onReturn];
   if (entity.kind === 'ccorp') {
     // A C corp deducts business items itself (21%), up to its remaining profit.
     const room = Math.max(0, ctx.profit - rent - payDeduction);
