@@ -1,0 +1,103 @@
+# Nightly off-site backup of the Supabase database to Cloudflare R2.
+# Setup and restore steps: docs/backups.md
+#
+# This repo is public, so its Actions logs are public too. Nothing below prints
+# client data; only table counts and file sizes go to the log.
+
+name: Nightly database backup
+
+on:
+  schedule:
+    - cron: "0 7 * * *" # 07:00 UTC every day (2-3am US Eastern)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: write # used only by the keep-alive step at the end
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - name: Check secrets are set
+        run: |
+          missing=""
+          for v in SUPABASE_DB_URL BACKUP_PASSPHRASE R2_ACCOUNT_ID R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Backup not set up yet. Missing secrets:$missing (see docs/backups.md)"
+            exit 1
+          fi
+
+      - name: Install pg_dump 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Dump database
+        run: |
+          set -euo pipefail
+          PGBIN=/usr/lib/postgresql/17/bin
+          STAMP=$(date -u +%Y-%m-%dT%H%MZ)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          "$PGBIN/pg_dump" "$SUPABASE_DB_URL" \
+            --format=custom --compress=9 \
+            --no-owner --no-privileges \
+            --schema=public --schema=pfo_audit \
+            --file=backup.dump
+
+          # Sanity checks: the core tables must be in the dump.
+          "$PGBIN/pg_restore" --list backup.dump > toc.txt
+          for t in pfo_clients pfo_intakes pfo_users; do
+            grep -qE "TABLE DATA public $t( |$)" toc.txt || { echo "::error::$t missing from dump"; exit 1; }
+          done
+          echo "Tables in dump: $(grep -c ' TABLE DATA ' toc.txt)"
+          echo "Dump size: $(du -h backup.dump | cut -f1)"
+
+      - name: Encrypt
+        run: |
+          set -euo pipefail
+          printf '%s' "$BACKUP_PASSPHRASE" > pass.txt
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file pass.txt \
+              --symmetric --cipher-algo AES256 --output backup.dump.gpg backup.dump
+          # Round-trip check: decrypt and compare before uploading.
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-file pass.txt \
+              --decrypt backup.dump.gpg | cmp - backup.dump
+          shred -u pass.txt backup.dump
+
+      - name: Upload to R2
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          KEY="pfo-db/${STAMP:0:4}/pfo-db-${STAMP}.dump.gpg"
+          aws s3 cp backup.dump.gpg "s3://${R2_BUCKET}/${KEY}" --endpoint-url "$ENDPOINT" --only-show-errors
+          size=$(aws s3api head-object --bucket "$R2_BUCKET" --key "$KEY" --endpoint-url "$ENDPOINT" --query ContentLength --output text)
+          [ "$size" = "$(stat -c %s backup.dump.gpg)" ] || { echo "::error::Uploaded size mismatch"; exit 1; }
+          echo "Uploaded $KEY ($size bytes)"
+
+      # GitHub turns off scheduled workflows in public repos after 60 days with
+      # no commits. Re-enabling the workflow each run resets that timer.
+      - name: Keep schedule alive
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/backup.yml/enable" || true
