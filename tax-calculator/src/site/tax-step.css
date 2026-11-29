@@ -538,10 +538,20 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 
 /* v1.17.0: grouped tax breakdown on detail pages, line-item editor, tax year */
 .tx-compare tr.grp th { padding: 12px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--navy); background: none; border-bottom: 1px solid var(--border); text-align: left; }
-.tx-items-group { margin-bottom: 10px; }
-.tx-items-group + .tx-items-group { padding-top: 10px; border-top: 1px solid var(--border); }
-.tx-items-title { font-size: 13px; font-weight: 600; color: var(--navy); margin-bottom: 6px; }
-.tx-item-row { grid-template-columns: 170px minmax(0, 1fr) 150px 22px; grid-template-areas: 'kind label amount del'; max-width: 760px; }
-@media (max-width: 640px) { .tx-item-row { grid-template-columns: 140px minmax(0, 1fr) 22px; grid-template-areas: 'label label del' 'kind amount amount'; } }
-.tx-item-row .tx-input select { border: 0; background: transparent; padding: 7px 8px; font: 13.5px 'DM Sans', sans-serif; color: var(--text); outline: none; }
+.tx-li { margin: .4rem 0 .9rem; }
+.tx-items .tx-li { margin: 0; }
+.tx-li-row { display: grid; gap: 6px; align-items: center; margin-bottom: 10px; }
+.tx-li-row > :nth-child(1) { grid-area: kind; } .tx-li-row > :nth-child(2) { grid-area: label; } .tx-li-row > :nth-child(3) { grid-area: amount; }
+.tx-li-row > :nth-child(4) { grid-area: scope; } .tx-li-row > :nth-child(5) { grid-area: del; }
+.tx-li-narrow .tx-li-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 22px; grid-template-areas: 'label label del' 'kind amount amount' 'scope scope scope'; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.tx-li-wide .tx-li-row { grid-template-columns: 165px minmax(0, 1fr) 140px 170px 22px; grid-template-areas: 'kind label amount scope del'; }
+@media (max-width: 720px) { .tx-li-wide .tx-li-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 22px; grid-template-areas: 'label label del' 'kind amount amount' 'scope scope scope'; } }
+.tx-li-row .tx-input { border: 1px solid var(--border); border-radius: 8px; background: var(--white); }
+.tx-li-row .tx-input input, .tx-li-row .tx-input select { width: 100%; min-width: 0; border: 0; background: transparent; padding: 7px 8px; font: 13.5px 'DM Sans', sans-serif; color: var(--text); outline: none; }
+.tx-li-row .tx-input.tx-money input { padding-left: 20px; }
+.tx-li-row .tx-money::before { left: 8px; font-size: 13px; }
 .tx-doc-year { font-weight: 600; color: var(--navy); }
+.tx-draftbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.tx-draft-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+.tx-draft-sheet { overflow-x: auto; padding-bottom: 8px; }
+.tx-draft-sheet .f1040 { min-width: 640px; }

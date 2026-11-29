@@ -1,6 +1,7 @@
 // The combined tax plan (src/site/plan.js): strategies computed together.
 import { suite } from './harness.js';
-import { analyze, planFor, withAutoDb, foundationResult, taxSummary, recaptureRepaid, leapAhead, leapFacts, recaptureTax, detailSel, taxYearOf, intakeToModel, AML } from '../src/site/tax-step.js';
+import { analyze, planFor, withAutoDb, foundationResult, taxSummary, recaptureRepaid, leapAhead, leapFacts, recaptureTax, detailSel, taxYearOf, intakeToModel , AML, form1040Drafts, form1040Document } from '../src/site/tax-step.js';
+import { form1040Lines } from '../src/site/form1040.js';
 import { computePlan, normalize, planSteps, attribution, prune, marginal, scenarioFor, ADV_ORDER } from '../src/site/plan.js';
 
 const client = (extra = {}) => withAutoDb({
@@ -197,4 +198,47 @@ suite('Tax year: current year for new clients, prior year kept for existing', (t
   const fb = intakeToModel({ ...prior, __tax: { taxYear: 'current' } });
   t.ok(fb.taxYear.basis === 'prior' && fb.notes.some((n) => /Current-year income not entered/.test(n.text)), 'no current-year figures yet: prior year, with a note');
   t.ok(/Prior tax year \(2025/.test(taxYearOf(prior).label), taxYearOf(prior).label);
+});
+
+suite('Form 1040 drafts reconcile with the calculation', (t) => {
+  const check = (name, res) => {
+    const L = form1040Lines(res).lines, R = res.return;
+    t.close(L['11'], R.agi, 0.5, `${name}: line 11 = AGI (${Math.round(R.agi)})`);
+    t.close(L['15'], R.taxableIncome, 0.5, `${name}: line 15 = taxable income`);
+    t.close(L['24'], R.totals.total - R.totals.state, 0.5, `${name}: line 24 = federal tax`);
+  };
+  const fd = client();
+  const P = planFor(fd);
+  const cmp = P.a.comparison;
+  check('no planning', cmp.blocks.base.scenarios.none);
+  for (const id of ['film', 'charitable', 'leap', 'leapCharitable']) check(id, cmp.blocks.base.scenarios[id]);
+  check('owner\'s benefit plan + Roth + LEAP', cmp.blocks.dbRoth ? cmp.blocks.dbRoth.scenarios.leap : cmp.blocks.db.scenarios.leap);
+  check('full plan', computePlan(P.ctx, { ...none, db: true, augusta: true, payroll: true, adv: ['leap', 'charitable'] }).res);
+  const sole = planFor(client({ business_entity: 'Sole proprietorship', st_cap_gains: '20000' }));
+  check('sole proprietor (SE tax)', sole.a.comparison.blocks.base.scenarios.none);
+  check('sole proprietor + LEAP', sole.a.comparison.blocks.base.scenarios.leap);
+  const items = { ...fd, __tax: { ...(fd.__tax || {}), deductions: [{ kind: 'personal', label: 'Rental cost seg', amount: 80000, scope: 'film' }] } };
+  const Pi = planFor(items);
+  check('personal line item', computePlan(Pi.ctx, { ...none, adv: ['film'] }).res);
+  const roth = planFor(client({ __tax: { rothConversion: 300000 } }));
+  check('Roth conversion', roth.a.comparison.blocks.roth.scenarios.leap);
+  t.equal(form1040Lines(roth.a.comparison.blocks.roth.scenarios.leap).lines['4b'], 300000, 'Roth conversion on line 4b');
+  const D0 = form1040Drafts({ ...fd, __tax: { ...(fd.__tax || {}), selectMode: true } });
+  t.equal(D0.drafts.map((d) => d.id).join(','), 'none', 'nothing selected: only the no-planning draft');
+  const D = form1040Drafts({ ...fd, __tax: { ...(fd.__tax || {}), plan: { ...none, db: true, adv: ['leap'] } } });
+  t.equal(D.drafts.map((d) => d.id).join(','), 'none,plan', 'with a plan: both drafts');
+  t.ok(/DRAFT — FOR ILLUSTRATION ONLY/.test(D.drafts[1].html) && /DO NOT FILE/.test(D.drafts[1].html), 'marked as a draft not to be filed');
+  const bytes = (x) => encodeURIComponent(x).replace(/%[0-9A-F]{2}/g, '_').length;
+  t.ok(bytes(form1040Document(D)) < 45000 || D.drafts.every((d) => bytes(form1040Document(D, [d.id])) < 45000), 'fits the email size limit (one or two emails)');
+});
+
+suite('Line items: one list for Scenario options and detail pages', (t) => {
+  const fd = client();
+  const legacy = planFor({ ...fd, __tax: { ...(fd.__tax || {}), items: { film: [{ kind: 'cost', label: 'Legal', amount: 5000 }] } } });
+  const unified = planFor({ ...fd, __tax: { ...(fd.__tax || {}), deductions: [{ kind: 'cost', label: 'Legal', amount: 5000, scope: 'film' }] } });
+  t.close(computePlan(unified.ctx, { ...none, adv: ['film'] }).savings, computePlan(legacy.ctx, { ...none, adv: ['film'] }).savings, 0.01, 'v1.17.0 items read the same as the shared list');
+  const old = planFor({ ...fd, __tax: { ...(fd.__tax || {}), deductions: [{ kind: 'business', label: 'Cost seg', amount: 100000 }], plan: { ...none, ded: true } } });
+  t.ok(old.ctx.ded.length === 1 && old.ctx.ded[0].scope === 'plan', 'deductions saved before (no scope) stay plan-wide Additional Deductions');
+  const cost = planFor({ ...fd, __tax: { ...(fd.__tax || {}), deductions: [{ kind: 'cost', label: 'Fee', amount: 4000, scope: 'plan' }], plan: { ...none, ded: true, db: true } } });
+  t.close(cost.plan.savings, computePlan(cost.ctx, { ...none, db: true }).savings - 4000, 0.01, 'a plan-wide cost lowers the plan\'s savings');
 });

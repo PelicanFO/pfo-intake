@@ -19,8 +19,9 @@ import { STRATEGIES, defaultParams } from '../strategies/index.js';
 import { stateCodeFor } from '../tables/states/index.js';
 import { money, pct } from '../engine/ledger.js';
 import { augustaRule, familyPayroll, FOUNDATIONAL_PARAMS, entityOf } from './foundational.js';
-import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_KEYS } from './plan.js';
+import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_SCOPES, ITEM_KINDS, lineItemsOf } from './plan.js';
 import { beforeAfter, short, investChart, realisticPath, lineChart } from './charts.js';
+import { form1040HTML, form1040Lines, FORM1040_CSS } from './form1040.js';
 
 export const SITE_RULES = {
   ...ALL_OFF, clampNegative: true, standardDeduction: true, stateStandardDeduction: true,
@@ -554,14 +555,71 @@ function walkSteps(key, P, fd) {
   const extra = P.plan.items.filter((d) => keys.includes(d.key)).map(itemSentence);
   return [...walkBase(key, P, fd), ...extra];
 }
-const ITEM_KIND = { business: 'Business deduction', personal: 'Personal deduction', cost: 'Cost' };
-const itemSentence = (d) => (d.kind === 'cost' ? `${d.label || 'Additional cost'}: ${money(d.amount)} paid.` : `${d.label || ITEM_KIND[d.kind]}: ${money(d.amount)} deducted from ${d.kind === 'business' ? 'business income' : 'your ordinary income'}.`);
+const itemSentence = (d, entity = {}) => (d.kind === 'cost' ? `${d.label || 'Additional cost'}: ${money(d.amount)} paid.`
+  : `${d.label || ITEM_KIND_LABEL[d.kind]}: ${money(d.amount)} deducted from ${d.kind === 'business' ? (entity.kind === 'ccorp' ? 'the corporation\'s income' : 'business income') : 'your ordinary income'}.`);
+
+// ------------------------------------------------------------------ line items (one list, two editors)
+// Scenario options shows every line item; a strategy's detail page shows the ones that belong to it.
+// Both edit saved.deductions (plan.js lineItemsOf), so the same item reads the same everywhere.
+const ITEM_KIND_LABEL = { business: 'Business deduction', personal: 'Personal deduction', cost: 'Cost' };
+const SCOPE_LABEL = { plan: 'Whole plan', db: 'Owner\'s Benefit Plan', augusta: 'Augusta Rule', payroll: 'Family Payroll', roth: 'Roth Conversion', film: 'Film', charitable: 'Charitable', leap: 'LEAP' };
+
+/** Editor rows for the line items whose scope is in `scopes`; "+ Add" creates one with `addScope`. */
+function lineItemsEditorHTML(saved, { scopes = ITEM_SCOPES, addScope = 'plan', cls = '' } = {}) {
+  const opts = (map, cur) => Object.entries(map).map(([v, l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  const rows = lineItemsOf(saved).map((d, i) => ({ d, i })).filter(({ d }) => scopes.includes(d.scope)).map(({ d, i }) => `<div class="tx-li-row">
+      <span class="tx-input"><select data-tx-li="${i}:kind" aria-label="Type">${opts(ITEM_KIND_LABEL, ITEM_KINDS.includes(d.kind) ? d.kind : 'business')}</select></span>
+      <span class="tx-input"><input type="text" data-tx-li="${i}:label" value="${esc(d.label || '')}" placeholder="Description" aria-label="Description"></span>
+      <span class="tx-input tx-money"><input type="text" inputmode="decimal" data-money data-tx-li="${i}:amount" value="${esc(commas(num(d.amount)))}" placeholder="0" aria-label="Amount"></span>
+      <span class="tx-input"><select data-tx-li="${i}:scope" aria-label="Applies to">${opts(SCOPE_LABEL, d.scope)}</select></span>
+      <button type="button" class="tx-ded-del" data-tx-li-del="${i}" aria-label="Remove line item">×</button></div>`).join('');
+  return `<div class="tx-li ${cls}"><div class="tx-ded-head"><span>Line items</span><button type="button" class="tx-link" data-tx-li-add="${addScope}">+ Add line item</button></div>${rows}</div>`;
+}
+
+/** Applies an edit to the line-item list (moving any v1.17.0 saved.items into it). */
+function editLineItems(saved, fn) {
+  const list = lineItemsOf(saved).map((d) => ({ ...d }));
+  fn(list);
+  delete saved.items;
+  if (list.length) saved.deductions = list; else delete saved.deductions;
+  return list;
+}
+
+/**
+ * Handles a line-item event on either page. Returns null if the event isn't one, else
+ * { structural (rows added/removed: redraw the editor), focus (data-tx-li of the field to focus), toPlan }.
+ */
+function lineItemEvent(e, saved) {
+  const el = e.target;
+  if (e.type === 'input' && el.dataset && el.dataset.txLi) {
+    const [i, field] = el.dataset.txLi.split(':');
+    let toPlan = false;
+    editLineItems(saved, (list) => {
+      if (!list[+i]) return;
+      list[+i][field] = field === 'amount' ? num(el.value) : el.value;
+      toPlan = field === 'scope' && el.value === 'plan';
+    });
+    return { structural: false, field, toPlan };
+  }
+  if (e.type !== 'click') return null;
+  const add = el.closest && el.closest('[data-tx-li-add]');
+  if (add) {
+    const list = editLineItems(saved, (l) => l.push({ kind: 'business', label: '', amount: 0, scope: add.dataset.txLiAdd }));
+    return { structural: true, focus: `${list.length - 1}:label`, toPlan: add.dataset.txLiAdd === 'plan' };
+  }
+  const del = el.closest && el.closest('[data-tx-li-del]');
+  if (del) {
+    editLineItems(saved, (l) => l.splice(+del.dataset.txLiDel, 1));
+    return { structural: true };
+  }
+  return null;
+}
 
 function walkBase(key, P, fd) {
   const { a, aug, pay, plan, sel } = P;
   const m = a.model;
   const retAge = num(fd.retirement_target_age);
-  if (key === 'ded') return P.ctx.ded.map((d) => `${d.label || (d.kind === 'business' ? 'Business deduction' : 'Personal deduction')}: ${money(d.amount)} deducted from ${d.kind === 'business' ? (aug.entity.kind === 'ccorp' ? 'the corporation\'s income' : 'business income') : 'your ordinary income'}.`);
+  if (key === 'ded') return P.ctx.ded.map((d) => itemSentence(d, aug.entity));
   if (key === 'db') return [
     `Your business contributes ${money(m.db.contribution)} to your owner's benefit plan.`,
     'The contribution is deducted from business income.',
@@ -641,14 +699,17 @@ export function renderTaxStep(root, fd, handlers) {
   drawOptions();
   draw();
 
+  // Plan-wide line items go in the plan (a client with no saved plan and no selection yet starts one).
+  const addDedToPlan = () => {
+    if (saved.plan) saved.plan = { ...saved.plan, ded: true };
+    else if (saved.selectMode) saved.plan = { ...EMPTY_SEL, adv: [], ded: true };
+  };
   let t;
   optionsEl.addEventListener('input', (e) => {
     const el = e.target;
-    if (el.dataset.txDed) {
-      const [i, field] = el.dataset.txDed.split(':');
-      const list = saved.deductions = (saved.deductions || []).map((d) => ({ ...d }));
-      if (!list[+i]) return;
-      list[+i][field] = field === 'amount' ? num(el.value) : el.value;
+    const li = lineItemEvent(e, saved);
+    if (li) {
+      if (li.toPlan) addDedToPlan();
       clearTimeout(t);
       t = setTimeout(() => { draw(); handlers.save({ ...saved }); }, 250);
       return;
@@ -718,21 +779,13 @@ export function renderTaxStep(root, fd, handlers) {
       draw(); handlers.save({ ...saved });
       return;
     }
-    if (e.target.closest('[data-tx-ded-add]')) {
-      saved.deductions = [...(saved.deductions || []), { kind: 'business', label: '', amount: 0 }];
-      // Entered deductions go in the plan (a client with no saved plan and no selection yet starts one).
-      if (saved.plan) saved.plan = { ...saved.plan, ded: true };
-      else if (saved.selectMode) saved.plan = { ...EMPTY_SEL, adv: [], ded: true };
+    const li = lineItemEvent(e, saved);
+    if (li) {
+      if (li.toPlan) addDedToPlan();
       drawOptions(); draw(); handlers.save({ ...saved });
-      const rows = optionsEl.querySelectorAll('[data-tx-ded$=":label"]');
-      if (rows.length) rows[rows.length - 1].focus();
+      const f = li.focus && optionsEl.querySelector(`[data-tx-li="${li.focus}"]`);
+      if (f) f.focus();
       return;
-    }
-    const del = e.target.closest('[data-tx-ded-del]');
-    if (del) {
-      saved.deductions = (saved.deductions || []).filter((_, i) => i !== +del.dataset.txDedDel);
-      if (!saved.deductions.length) delete saved.deductions;
-      drawOptions(); draw(); handlers.save({ ...saved }); return;
     }
     if (e.target.closest('[data-tx-autodb]')) { delete saved.dbContribution; drawOptions(); draw(); handlers.save({ ...saved }); return; }
     const d = e.target.closest('[data-tx-detail]');
@@ -1024,7 +1077,7 @@ function optionsHTML(built, saved, fd) {
     : m.profile.businessIncome > 0 ? `Foundational strategy. <button type="button" class="tx-link" data-tx-autodb>Use the suggested amount</button>` : 'Funded from business income; none in the intake.';
   html += field('dbContribution', 'Owner\'s benefit plan contribution', commas(m.db.contribution), dbHint);
   html += field('rothConversion', 'Roth conversion', commas(m.roth.conversion), taxDeferred ? `Pre-tax retirement balance in the intake: ${money(taxDeferred)}.` : 'Foundational strategy; can be combined with an advanced strategy.');
-  html += deductionsEditorHTML(saved);
+  html += lineItemsEditorHTML(saved, { cls: 'tx-li-narrow' });
   const aug = augustaRule(fd, m, saved);
   const pay = familyPayroll(fd, m, saved);
   const plain = (key, label, value, placeholder, hint, kind = '') => `<label class="tx-field tx-field-sm"><span>${esc(label)}</span>
@@ -1060,19 +1113,6 @@ function optionsHTML(built, saved, fd) {
   }
   html += `<button type="button" class="tx-link" data-tx-reset>Reset assumptions</button></details></section>`;
   return html;
-}
-
-/** Additional deductions (e.g. cost segregation): one row per deduction, business or personal. */
-function deductionsEditorHTML(saved) {
-  const list = Array.isArray(saved.deductions) ? saved.deductions : [];
-  const rows = list.map((d, i) => `<div class="tx-ded-row">
-      <span class="tx-input"><select data-tx-ded="${i}:kind" aria-label="Deduction type">
-        <option value="business"${d.kind !== 'personal' ? ' selected' : ''}>Business</option><option value="personal"${d.kind === 'personal' ? ' selected' : ''}>Personal</option></select></span>
-      <span class="tx-input"><input type="text" data-tx-ded="${i}:label" value="${esc(d.label || '')}" placeholder="e.g. Cost segregation" aria-label="Description"></span>
-      <span class="tx-input tx-money"><input type="text" inputmode="decimal" data-money data-tx-ded="${i}:amount" value="${esc(commas(num(d.amount)))}" placeholder="0" aria-label="Amount"></span>
-      <button type="button" class="tx-ded-del" data-tx-ded-del="${i}" aria-label="Remove deduction">×</button></div>`).join('');
-  return `<div class="tx-ded"><div class="tx-ded-head"><span>Additional deductions</span><button type="button" class="tx-link" data-tx-ded-add>+ Add deduction</button></div>
-    ${rows}</div>`;
 }
 
 // ------------------------------------------------------------------ Detailed Results page
@@ -1169,23 +1209,6 @@ function breakdownRows(ctx, plan, pv) {
   return out.join('');
 }
 
-const ITEM_KIND_LABEL = { business: 'Business deduction', personal: 'Personal deduction', cost: 'Cost' };
-/** The line-item editor for a detail page: one list per strategy in the selection. */
-function itemsCardHTML(saved, keys) {
-  const all = saved.items && typeof saved.items === 'object' ? saved.items : {};
-  const groups = keys.map((k) => {
-    const list = Array.isArray(all[k]) ? all[k] : [];
-    const rows = list.map((d, i) => `<div class="tx-ded-row tx-item-row">
-      <span class="tx-input"><select data-tx-item="${k}:${i}:kind" aria-label="Type">${Object.entries(ITEM_KIND_LABEL).map(([v, l]) => `<option value="${v}"${(ITEM_KIND_LABEL[d.kind] ? d.kind : 'business') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></span>
-      <span class="tx-input"><input type="text" data-tx-item="${k}:${i}:label" value="${esc(d.label || '')}" placeholder="Description" aria-label="Description"></span>
-      <span class="tx-input tx-money"><input type="text" inputmode="decimal" data-money data-tx-item="${k}:${i}:amount" value="${esc(commas(num(d.amount)))}" placeholder="0" aria-label="Amount"></span>
-      <button type="button" class="tx-ded-del" data-tx-item-del="${k}:${i}" aria-label="Remove line item">×</button></div>`).join('');
-    return `<div class="tx-items-group">${keys.length > 1 ? `<div class="tx-items-title">${esc(KEY_LABEL[k])}</div>` : ''}${rows}
-      <button type="button" class="tx-link" data-tx-item-add="${k}">+ Add line item</button></div>`;
-  }).join('');
-  return `<section class="tx-card tx-items"><div class="tx-card-head"><h3>Line items</h3></div>${groups}</section>`;
-}
-
 const pillsHTML = (groups) => `<div class="tx-pillgroups">${groups.filter(([, ps]) => ps.length).map(([g, ps]) => `<div class="tx-pillgroup"><span>${g}</span><div class="tx-pills">${ps.join('')}</div></div>`).join('')}</div>`;
 
 /**
@@ -1272,56 +1295,34 @@ export function renderTaxDetail(root, fdIn, { scenario = null, block = 'base' } 
       <tbody>${breakdownRows(ctx, plan, pv)}</tbody></table></div>
       <div class="tx-savings-line"><span>Estimated savings</span><b class="${savings < 0 ? 'down' : 'up'}">${money(savings)}</b></div>
     </section>
-    ${itemsCardHTML(saved, selKeys(sel))}
+    <section class="tx-card tx-items">${lineItemsEditorHTML(saved, { scopes: selKeys(sel), addScope: sel.adv[0] || selKeys(sel)[0], cls: 'tx-li-wide' })}</section>
     ${growth}
     <section class="tx-card"><h3>How it's calculated</h3>${how}</section>`;
 
-  const redraw = () => {
+  const redraw = (focusKey = null) => {
     // Keep the cursor where it was while the page redraws.
     const el = document.activeElement;
-    const key = el && el.dataset ? el.dataset.txItem : null;
-    const pos = key && el.selectionStart !== undefined ? el.selectionStart : null;
+    const key = focusKey || (el && el.dataset ? el.dataset.txLi : null);
+    const pos = !focusKey && key && el.selectionStart !== undefined ? el.selectionStart : null;
     handlers.select(cur, block);
     if (key) {
-      const again = root.querySelector(`[data-tx-item="${key}"]`);
+      const again = root.querySelector(`[data-tx-li="${key}"]`);
       if (again) { again.focus(); if (pos !== null && again.setSelectionRange) try { again.setSelectionRange(pos, pos); } catch (e) { /* select */ } }
     }
   };
-  const listOf = (k) => { saved.items = { ...(saved.items || {}) }; saved.items[k] = (saved.items[k] || []).map((d) => ({ ...d })); return saved.items[k]; };
   const commit = () => { if (handlers.save) handlers.save({ ...saved }); };
   const click = detailClick(cur, block, foundationOnly || !!extra, handlers);
   root.onclick = (e) => {
-    const add = e.target.closest('[data-tx-item-add]');
-    if (add) {
-      const k = add.dataset.txItemAdd;
-      const list = listOf(k);
-      list.push({ kind: 'business', label: '', amount: 0 });
-      commit(); handlers.select(cur, block);
-      const f = root.querySelector(`[data-tx-item="${k}:${list.length - 1}:label"]`);
-      if (f) f.focus();
-      return;
-    }
-    const del = e.target.closest('[data-tx-item-del]');
-    if (del) {
-      const [k, i] = del.dataset.txItemDel.split(':');
-      const list = listOf(k).filter((_, j) => j !== +i);
-      if (list.length) saved.items[k] = list; else delete saved.items[k];
-      if (!Object.keys(saved.items).length) delete saved.items;
-      commit(); handlers.select(cur, block);
-      return;
-    }
+    const li = lineItemEvent(e, saved);
+    if (li) { commit(); redraw(li.focus || null); return; }
     click(e);
   };
   let t;
   root.oninput = (e) => {
-    const el = e.target;
-    if (!el.dataset.txItem) return;
-    const [k, i, field] = el.dataset.txItem.split(':');
-    const list = listOf(k);
-    if (!list[+i]) return;
-    list[+i][field] = field === 'amount' ? num(el.value) : el.value;
+    const li = lineItemEvent(e, saved);
+    if (!li) return;
     clearTimeout(t);
-    t = setTimeout(() => { commit(); redraw(); }, field === 'label' ? 600 : 350);
+    t = setTimeout(() => { commit(); redraw(); }, li.field === 'label' ? 600 : 350);
   };
   root.onchange = (e) => { if (e.target.matches('[data-tx-aml]')) { setAml(e.target); handlers.select(cur, block); } };
 }
@@ -1444,8 +1445,11 @@ function amlGrowth({ acct, savings, recapture, contribution }) {
   const yrs = Array.from({ length: years + 1 }, (_, t) => t);
   const accVals = yrs.map((t) => acct * Math.pow(1 + rate - dro, t));
   const savVals = yrs.map((t) => savings * Math.pow(1 + rate, t));
+  const totVals = yrs.map((t) => savVals[t] + accVals[t]);
+  // The total is always drawn, including when it is already above the recapture tax today.
   const series = [
-    ...(savings > 0.5 ? [{ label: 'Tax savings invested', cls: 'ic-b', vals: savVals, kind: 'total' }] : []),
+    { label: 'Total (tax savings + account)', cls: 'ic-c', vals: totVals, kind: 'total' },
+    ...(savings > 0.5 ? [{ label: 'Tax savings invested', cls: 'ic-b', vals: savVals }] : []),
     ...(recapture > 0.5 ? [{ label: 'Recapture tax', vals: yrs.map(() => recapture), kind: 'ref' }] : []),
     { label: 'Asset Management LLC account (bonus)', cls: 'ic-a', vals: accVals },
   ];
@@ -1456,6 +1460,7 @@ function amlGrowth({ acct, savings, recapture, contribution }) {
   const at = years;
   const row = (label, cls, a, b) => `<tr><th scope="row"><i class="ic-key ${cls}"></i>${esc(label)}</th><td>${money(a)}</td><td><b>${money(b)}</b></td></tr>`;
   const table = `<div class="tx-table-wrap tx-gtable"><table class="tx-compare tx-growth tx-itable"><thead><tr><th></th><th>Today</th><th>${at} yrs</th></tr></thead><tbody>
+    ${row('Total (tax savings + account)', 'ic-c', totVals[0], totVals[at])}
     ${savings > 0.5 ? row('Tax savings invested', 'ic-b', savVals[0], savVals[at]) : ''}
     ${recapture > 0.5 ? row('Recapture tax', 'lc-key-ref', recapture, recapture) : ''}
     ${row('Asset Management LLC account (bonus)', 'ic-a', accVals[0], accVals[at])}
@@ -1506,4 +1511,60 @@ function fullLedger(ledger) {
     if (!lines.length) return '';
     return `<h4>${esc(s.title)}</h4><table class="tx-how">${lines.map((l) => `<tr class="${l.kind || ''}"><th>${esc(l.label)}</th><td>${esc(l.calc || '')}</td><td>${l.amount === null ? '' : isRate(l) ? pct(l.amount) : money(l.amount)}</td></tr>`).join('')}</table>`;
   }).join('');
+}
+
+// ------------------------------------------------------------------ Form 1040 drafts
+/**
+ * Draft Form 1040s for the tax plan page: no planning, and (when strategies are selected) the selected
+ * plan. Returns null without income, else { client, year, drafts: [{ id, label, html, lines }], css }.
+ */
+export function form1040Drafts(fdIn, clientName = '') {
+  const fd = withAutoDb(fdIn);
+  const a = analyze(fd);
+  if (a.income <= 0) return null;
+  const P = planFor(fd);
+  const name = [fd.fname, fd.lname].filter(Boolean).join(' ') || clientName;
+  const info = { name, spouse: fd.spouse_name || '', filingStatus: a.model.profile.filingStatus, year: a.model.year, stateName: a.stateName,
+    basis: a.taxYear.basis === 'prior' ? `based on ${a.taxYear.year} income` : '' };
+  const none = a.comparison.blocks.base.scenarios.none;
+  const drafts = [{ id: 'none', label: 'No planning', html: form1040HTML(none, { ...info, scenario: 'Draft · no planning' }), lines: form1040Lines(none).lines }];
+  if (P.mode !== 'none' && P.plan.savings > 0.5) {
+    const label = `With ${planNames(P.sel).join(' + ')}`;
+    drafts.push({ id: 'plan', label, html: form1040HTML(P.plan.res, { ...info, scenario: `Draft · ${label.toLowerCase()}` }), lines: form1040Lines(P.plan.res).lines });
+  }
+  return { client: name, year: a.model.year, drafts, css: FORM1040_CSS, hasPlan: drafts.length > 1 };
+}
+
+/** A complete HTML document with the chosen drafts (for printing / PDF and for email). */
+export function form1040Document(D, ids = null, title = '') {
+  const list = D.drafts.filter((d) => !ids || ids.includes(d.id));
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>${esc(title || `Draft Form 1040 — ${D.client}`)}</title><style>${D.css}
+body{margin:16px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{body{margin:0}.f1040{page-break-after:always;break-after:page;margin:0 auto}}</style></head><body>${list.map((d) => d.html).join('')}</body></html>`;
+}
+
+let draftTab = 'none';
+/**
+ * The drafts page. handlers: { print(doc, title), email(D, ids) } — index.html opens the print dialog
+ * (save as PDF) and sends the email (Planning Team Lead / @pelicanfo.com only).
+ */
+export function renderTax1040(root, fd, handlers) {
+  const D = form1040Drafts(fd, handlers.clientName);
+  if (!D) { root.innerHTML = '<section class="tx-card tx-empty"><h3>No income entered yet</h3></section>'; return; }
+  if (!D.drafts.some((d) => d.id === draftTab)) draftTab = 'none';
+  const cur = D.drafts.find((d) => d.id === draftTab);
+  const tabs = D.drafts.map((d) => `<button type="button" data-tx-draft="${d.id}" aria-selected="${d.id === draftTab}">${esc(d.label)}</button>`).join('');
+  root.innerHTML = `<style>${D.css}</style>
+    <div class="tx-draftbar"><div class="tx-seg tx-seg-sm">${tabs}</div>
+      <div class="tx-draft-actions"><button type="button" class="btn btn-sm" data-tx-draft-print="one">Download PDF</button>
+        ${D.hasPlan ? '<button type="button" class="btn btn-sm" data-tx-draft-print="both">Download both</button>' : ''}
+        <button type="button" class="btn btn-sm btn-primary" data-tx-draft-email>Email drafts</button></div></div>
+    ${D.hasPlan ? '' : '<p class="tx-gsub">Select strategies on the tax plan to add a draft with the plan.</p>'}
+    <div class="tx-draft-sheet">${cur.html}</div>`;
+  root.onclick = (e) => {
+    const t = e.target.closest('[data-tx-draft]');
+    if (t) { draftTab = t.dataset.txDraft; renderTax1040(root, fd, handlers); return; }
+    const pr = e.target.closest('[data-tx-draft-print]');
+    if (pr) { const ids = pr.dataset.txDraftPrint === 'both' ? null : [draftTab]; handlers.print(form1040Document(D, ids), D); return; }
+    if (e.target.closest('[data-tx-draft-email]')) handlers.email(D);
+  };
 }
