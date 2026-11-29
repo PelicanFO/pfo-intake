@@ -122,7 +122,7 @@ export function normalize(ctx, sel = {}) {
     db: !!sel.db && ctx.avail.db,
     augusta: !!sel.augusta && ctx.avail.augusta,
     payroll: !!sel.payroll && ctx.avail.payroll,
-    roth: !!sel.roth && ctx.avail.roth && advOk.length > 0, // a Roth conversion only alongside an advanced strategy
+    roth: !!sel.roth && ctx.avail.roth,
     adv: ADV_ORDER.filter((id) => advOk.includes(id)),
   };
 }
@@ -178,7 +178,8 @@ export function recommendedPlan(ctx) {
   let best = computePlan(ctx, base);
   for (const adv of VALID_SETS) {
     if (!ctx.setOk(adv) || !adv.every((id) => ctx.advAvail.includes(id))) continue;
-    for (const roth of ctx.avail.roth ? [false, true] : [false]) {
+    // The recommendation only pairs a Roth conversion with an advanced strategy.
+    for (const roth of ctx.avail.roth && adv.length ? [false, true] : [false]) {
       const p = computePlan(ctx, normalize(ctx, { ...base, adv, roth }));
       if (p.savings > best.savings + 0.5) best = p;
     }
@@ -249,12 +250,17 @@ export function marginal(ctx, sel, key) {
   return computePlan(ctx, normalize(ctx, subsetSel(sel, [...without, key]))).savings - computePlan(ctx, normalize(ctx, subsetSel(sel, without))).savings;
 }
 
-/** Drops any part of the plan that doesn't lower the overall tax liability (worst first, repeated). */
-export function prune(ctx, sel) {
+/**
+ * Drops any part of the plan that doesn't lower the overall tax liability (worst first, repeated).
+ * keep: an advisor's own selection keeps the owner's benefit plan and Roth conversion even when they
+ * don't lower this year's tax (they are being done; the plan shows their real effect).
+ */
+export function prune(ctx, sel, { keep = false } = {}) {
   let cur = normalize(ctx, sel);
+  const fixed = keep ? ['ded', 'db', 'roth'] : ['ded'];
   for (;;) {
     // The advisor's plan-wide line items are facts they entered (costs included), never pruned.
-    const parts = membersOf(cur).filter((k) => k !== 'ded').map((k) => ({ k, m: marginal(ctx, cur, k) })).filter((x) => x.m <= 0.5);
+    const parts = membersOf(cur).filter((k) => !fixed.includes(k)).map((k) => ({ k, m: marginal(ctx, cur, k) })).filter((x) => x.m <= 0.5);
     if (!parts.length) return cur;
     const worst = parts.reduce((a, b) => (b.m < a.m ? b : a));
     cur = normalize(ctx, worst.k === 'adv' ? { ...cur, adv: [] } : { ...cur, [worst.k]: false });

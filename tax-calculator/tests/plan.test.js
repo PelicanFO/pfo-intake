@@ -67,7 +67,11 @@ suite('Plan: fair shares and nothing that hurts', (t) => {
   const rp = planFor(client({ __tax: { ...client().__tax, rothConversion: 900000, plan: { db: true, augusta: true, payroll: true, roth: true, adv: ['leap'] } } }));
   t.ok(rp.shares.every((x) => x.amount > 0), `with a Roth conversion every share is positive (${rp.shares.map((x) => x.key + ' ' + Math.round(x.amount)).join(', ')})`);
   const withRoth = client({ __tax: { ...client().__tax, rothConversion: 900000, plan: { db: true, roth: true, adv: [] } } });
-  t.equal(planFor(withRoth).sel.roth, false, 'a Roth conversion without an advanced strategy is dropped');
+  const wr = planFor(withRoth);
+  t.ok(wr.sel.roth && wr.sel.db, 'a selected Roth conversion (and owner\'s benefit plan) stays in the plan, even on its own');
+  t.ok(wr.shares.some((x) => x.key === 'roth'), `the Roth conversion shows with its real effect (${Math.round((wr.shares.find((x) => x.key === 'roth') || {}).amount || 0)})`);
+  t.ok(!(wr.rec.roth && !wr.rec.adv.length), 'the recommendation never has a Roth conversion without an advanced strategy');
+  t.ok(wr.choices.find((c) => c.key === 'roth').ok && wr.choices.find((c) => c.key === 'roth').keep, 'Roth conversion is selectable like the owner\'s benefit plan');
   const p2 = prune(P.ctx, all);
   t.ok(['db', 'augusta', 'payroll', 'adv'].every((k) => !(k === 'adv' ? p2.adv.length : p2[k]) || marginal(P.ctx, p2, k) > 0.5), 'pruned plan: every part lowers the liability');
 });
