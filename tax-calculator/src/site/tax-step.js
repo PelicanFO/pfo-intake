@@ -420,7 +420,7 @@ export function taxSummary(fd = {}) {
   const planNamesList = planNames(pSel);
   return {
     taxYear: a.taxYear,
-    plan: planNamesList.length && pPlan.savings > 0.5 ? { label: planNamesList.join(' + '), savings: pPlan.savings, pct: pPlan.savings / Math.max(1, pPlan.baseline), custom: P.mode === 'custom' } : null,
+    plan: planNamesList.length && (pPlan.savings > 0.5 || !useRec) ? { label: planNamesList.join(' + '), savings: pPlan.savings, pct: pPlan.savings / Math.max(1, pPlan.baseline), custom: P.mode === 'custom' } : null,
     liability: cmp.blocks.base.baseline,
     strategies: [
       ...found,
@@ -466,7 +466,7 @@ export function planFor(fd) {
   const legacy = !saved.plan && !saved.selectMode;
   const rec = legacy ? legacyRecommended(fd) : recommendedPlan(ctx);
   // Anything that doesn't lower the overall tax liability is left out, even if it was selected.
-  const sel = saved.plan ? prune(ctx, saved.plan) : saved.selectMode ? normalize(ctx, EMPTY_SEL) : rec;
+  const sel = saved.plan ? prune(ctx, saved.plan, { keep: true }) : saved.selectMode ? normalize(ctx, EMPTY_SEL) : rec;
   const plan = computePlan(ctx, sel);
   const shares = attribution(ctx, sel).map((s) => ({ ...s, label: partLabel(s.key, sel) }));
   const recPlan = computePlan(ctx, rec);
@@ -502,7 +502,7 @@ function choicesFor(P) {
   for (const k of ['db', 'augusta', 'payroll']) {
     if (!ctx.avail[k]) continue;
     const on = sel[k];
-    out.push({ key: k, group: 'Foundational', label: FOUNDATION[k].label, on, amount: on ? shareOf(k) : gain({ ...sel, [k]: true }), ok: true, inRec: rec[k] });
+    out.push({ key: k, group: 'Foundational', label: FOUNDATION[k].label, on, amount: on ? shareOf(k) : gain({ ...sel, [k]: true }), ok: true, inRec: rec[k], keep: k === 'db' });
   }
   for (const id of ctx.advAvail) {
     const on = sel.adv.includes(id);
@@ -514,9 +514,8 @@ function choicesFor(P) {
   }
   if (ctx.avail.roth) {
     const on = sel.roth;
-    const ok = sel.adv.length > 0;
-    out.push({ key: 'roth', group: 'Foundational', label: FOUNDATION.roth.label, on, ok, inRec: rec.roth,
-      amount: on ? shareOf('roth') : ok ? gain({ ...sel, roth: true }) : null, hint: ok ? '' : 'Needs an advanced strategy' });
+    out.push({ key: 'roth', group: 'Foundational', label: FOUNDATION.roth.label, on, ok: true, inRec: rec.roth, keep: true,
+      amount: on ? shareOf('roth') : gain({ ...sel, roth: true }) });
   }
   return out;
 }
@@ -818,6 +817,11 @@ function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
   const change = (e) => {
     const el = e.target;
     if (!el.matches('[data-tx-plan]')) return false;
+    if (el.dataset.txRoth && el.checked) {
+      saved.rothConversion = +el.dataset.txRoth;
+      const inp = optionsEl.querySelector('[data-tax="rothConversion"]');
+      if (inp) inp.value = commas(+el.dataset.txRoth);
+    }
     const P = planFor(effective());
     const sel = { ...P.sel, adv: [...P.sel.adv] };
     const k = el.dataset.txPlan;
@@ -947,7 +951,8 @@ function resultsHTML(P, tips, fd) {
   const { a, aug, pay, rows, sel, plan, shares } = P;
   const { model, comparison: cmp } = a;
   const roth = hasRoth(plan.block);
-  const hasPlan = shares.length > 0 && plan.savings > 0.5;
+  // An advisor's selection always shows (an owner's benefit plan or Roth conversion may not lower this year's tax).
+  const hasPlan = shares.length > 0 && (plan.savings > 0.5 || !!(fd.__tax || {}).plan);
 
   if (!hasPlan && P.recPlan.savings > 0.5) return pickHTML(P);
   if (!hasPlan) {
@@ -963,7 +968,7 @@ function resultsHTML(P, tips, fd) {
       <div class="tx-plan-top">
         <div><div class="tx-hero-label">Estimated tax savings · ${esc(a.taxYear.short)}</div>
           <div class="tx-hero-value">${money(plan.savings)}</div>
-          <div class="tx-hero-red">${pctOf(red)} lower tax liability</div></div>
+          <div class="tx-hero-red">${pctOf(Math.abs(red))} ${red < 0 ? 'higher' : 'lower'} tax liability</div></div>
         ${roth ? '' : `<div class="tx-hero-stats"><div><span>Effective rate</span><b>${pctOf(effBefore)} → ${pctOf(effAfter)}</b></div></div>`}
       </div>
       ${liabilityBars(plan, roth)}
@@ -1026,30 +1031,33 @@ function builderHTML(P, tips) {
     if (c.on) return c.amount === null ? '' : `<b>${short(c.amount)}</b>`;
     if (!c.ok || c.amount === null) return '';
     if (c.amount > 0.5) return `<b class="inc">+${short(c.amount)}</b>`;
-    return c.hint && c.amount < -0.5 ? `<b class="muted">${short(c.amount)}</b>` : '<b class="muted">no added savings</b>';
+    return (c.hint || c.keep) && c.amount < -0.5 ? `<b class="muted">${short(c.amount)}</b>` : '<b class="muted">no added savings</b>';
   };
   const check = (c) => {
     // A swap (advanced strategy that can't be paired) stays selectable even when it saves less.
-    const off = !c.on && (!c.ok || c.amount === null || (c.amount <= 0.5 && !(c.hint && c.amount < -0.5)));
+    // The owner's benefit plan and a Roth conversion are always selectable: when done, they show their real effect.
+    const off = !c.on && !c.keep && (!c.ok || c.amount === null || (c.amount <= 0.5 && !(c.hint && c.amount < -0.5)));
     return `<label class="tx-check${off ? ' is-off' : ''}">
       <input type="checkbox" data-tx-plan="${c.key}"${c.on ? ' checked' : ''}${off ? ' disabled' : ''}>
       <span class="tx-check-box" aria-hidden="true"></span><span class="tx-check-label">${esc(c.label)}${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</span>${fig(c)}</label>`;
   };
   const ded = P.choices.filter((c) => c.group === 'Deductions').map(check);
   const found = P.choices.filter((c) => c.group === 'Foundational').map(check);
-  const adv = P.choices.filter((c) => c.group === 'Advanced').map(check);
+  // No Roth amount yet: list it like the owner's benefit plan, at the suggested amount.
   const rothTip = !ctx.avail.roth && tips.find((t) => t.kind === 'roth');
+  if (rothTip) found.push(`<label class="tx-check"><input type="checkbox" data-tx-plan="roth" data-tx-roth="${Math.round(rothTip.amount)}">
+      <span class="tx-check-box" aria-hidden="true"></span><span class="tx-check-label">${esc(FOUNDATION.roth.label)}<small>Suggested ${short(rothTip.amount)}</small></span><b class="inc">+${short(rothTip.savings)}</b></label>`);
+  const adv = P.choices.filter((c) => c.group === 'Advanced').map(check);
   const pairShare = sel.adv.length > 1 ? (P.shares.find((x) => x.key === 'adv') || {}).amount : null;
   const badge = mode === 'recommended' ? '<span class="tx-badge">Recommended</span>' : mode === 'custom' ? '<span class="tx-badge custom">Custom</span>' : '<span class="tx-badge none">Nothing selected</span>';
   const total = mode === 'none'
     ? `<div class="tx-builder-total"><b>$0</b><small>Current liability ${money(recPlan.baseline)}</small></div>`
-    : `<div class="tx-builder-total"><b>${money(Math.max(0, plan.savings))}</b><small>${money(plan.baseline)} → ${money(plan.liability)}</small></div>`;
+    : `<div class="tx-builder-total"><b>${money(plan.savings)}</b><small>${money(plan.baseline)} → ${money(plan.liability)}</small></div>`;
   return `<section class="tx-card tx-builder">
     <div class="tx-builder-head"><h3>Select strategies</h3>${badge}</div>
     ${total}
     ${ded.length ? `<div class="tx-bgroup">Deductions</div>${ded.join('')}` : ''}
     ${found.length ? `<div class="tx-bgroup">Foundational</div>${found.join('')}` : ''}
-    ${rothTip ? `<button type="button" class="tx-addline" data-tx-apply="roth:${Math.round(rothTip.amount)}">+ Add a ${short(rothTip.amount)} Roth conversion</button>` : ''}
     ${adv.length ? `<div class="tx-bgroup">Advanced${pairShare != null ? ` <span>${esc(labelOfScenario(scenarioFor(sel.adv)))} <b>${short(pairShare)}</b></span>` : ''}</div>${adv.join('')}` : ''}
     <div class="tx-builder-actions">
       ${mode !== 'recommended' && recPlan.savings > 0.5 ? `<button type="button" class="btn btn-sm btn-primary" data-tx-recommended>Use recommended plan</button>` : ''}
@@ -1570,7 +1578,7 @@ export function form1040Drafts(fdIn, clientName = '') {
   // version / sub: the heading each draft gets in the email, so it's clear which one is which.
   const drafts = [{ ...draft('none', 'No planning', none, { scenario: 'Draft · no planning' },
     { version: 'No planning', sub: 'No tax strategies: standard items only.' }), lines: form1040Lines(none).lines }];
-  if (P.mode !== 'none' && P.plan.savings > 0.5) {
+  if (P.mode !== 'none' && (P.plan.savings > 0.5 || (fd.__tax || {}).plan)) {
     const names = planNames(P.sel).join(' + ');
     const label = `With ${names}`;
     drafts.push({ ...draft('plan', label, P.plan.res, { scenario: `Draft · ${label.toLowerCase()}` },
