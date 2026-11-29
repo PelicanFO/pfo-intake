@@ -38,7 +38,7 @@ jobs:
         run: |
           missing=""
           for v in SUPABASE_DB_URL BACKUP_PASSPHRASE R2_ACCOUNT_ID R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
-            [ -n "${!v}" ] || missing="$missing $v"
+            [ -n "${!v}" ] || missing="$missing ${v/AWS_/R2_}"
           done
           if [ -n "$missing" ]; then
             echo "::error::Backup not set up yet. Missing secrets:$missing (see docs/backups.md)"
