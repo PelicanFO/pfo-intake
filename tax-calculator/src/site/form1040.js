@@ -105,108 +105,130 @@ export const FORM1040_CSS = `
 .f1040 td.d small{color:#444}
 .f1040 .fsched{border-top:2px solid #111;padding:6px 8px 2px;font-weight:700;font-size:13px;background:#f3f3f3}
 .f1040 .ffoot{padding:6px 8px;font-size:10px;color:#333;border-top:1px solid #111}
+.f1040.f2{max-width:1000px}
+.f1040.f2 td.v{width:112px}
+.f1040 tr.h td{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;background:#fff;border-bottom:1px solid #111;font-family:Arial,sans-serif;text-align:right}
+.f1040 td.v.c{background:#fff;color:#555}.f1040 td.v.c.dn{color:#1a7a3c}.f1040 td.v.c.up{color:#b80008}
+.f1040 .fsched small{font-weight:400;font-size:10px}
 `;
 
-const sign = (n) => n !== 0;
-const row = (n, d, v, opts = {}) => (opts.skip && !sign(r0(v)) ? '' : `<tr class="${opts.t ? 't' : ''}"><td class="n">${esc(n)}</td><td class="d">${d}</td><td class="v">${v === null ? '' : fmt(v)}</td></tr>`);
+// ------------------------------------------------------------------ rendering (one draft, or side by side)
+// A row: [line, description, F => value, { t: total row, skip: hide when every column is 0 }].
+const v0 = (x) => Math.abs(r0(x)) > 0;
+const byLabel = (Fs, pick) => [...new Set(Fs.flatMap((F) => pick(F).map((x) => x.label)))]
+  .map((label) => ({ label, get: (F) => pick(F).filter((x) => x.label === label).reduce((t, x) => t + x.amount, 0) }));
+
+function rowsHTML(Fs, rows) {
+  const two = Fs.length > 1;
+  return rows.filter(Boolean).map(([n, d, get, o = {}]) => {
+    const vals = get === null ? Fs.map(() => null) : Fs.map(get);
+    if (o.skip && vals.every((x) => x === null || !v0(x))) return '';
+    const cells = vals.map((x) => `<td class="v">${x === null ? '' : fmt(x)}</td>`).join('');
+    const diff = two && vals[0] !== null ? r0(vals[1]) - r0(vals[0]) : null;
+    const chg = two ? `<td class="v c${diff < 0 ? ' dn' : diff > 0 ? ' up' : ''}">${diff ? (diff > 0 ? '+' : '−') + Math.abs(diff).toLocaleString('en-US') : ''}</td>` : '';
+    return `<tr class="${o.t ? 't' : ''}"><td class="n">${esc(n)}</td><td class="d">${d}</td>${cells}${chg}</tr>`;
+  }).join('');
+}
 
 /**
- * The HTML for one draft (self-contained: FORM1040_CSS is included by the caller).
- * info: { name, spouse, filingStatus, year, stateName, scenario (label), basis (text) }
+ * The HTML for a draft (one result) or a side-by-side comparison (two results: no planning, plan).
+ * info: { name, spouse, filingStatus, year, stateName, scenario, basis, columns: [label, label] }
  */
-export function form1040HTML(res, info) {
-  const F = form1040Lines(res);
-  const L = F.lines, S = F.schedules;
+export function form1040HTML(resIn, info) {
+  const list = Array.isArray(resIn) ? resIn : [resIn];
+  const Fs = list.map(form1040Lines);
+  const two = Fs.length > 1;
+  const L = (k) => (F) => F.lines[k];
+  const S = (sch, k) => (F) => (F.schedules[sch] ? F.schedules[sch][k] || 0 : 0);
   const draft = 'DRAFT — FOR ILLUSTRATION ONLY. NOT A TAX RETURN. DO NOT FILE OR USE FOR ANY TAX PURPOSE.';
   const fsBox = Object.entries(FS).map(([k, v]) => `<span>${k === info.filingStatus ? '☒' : '☐'} ${esc(v)}</span>`).join('');
-  const sec = (label, rows) => `<div class="fsec"><div class="fsl">${label}</div><table>${rows}</table></div>`;
+  const head = two ? `<tr class="h"><td></td><td></td>${(info.columns || ['No planning', 'With plan']).map((c) => `<td class="v">${esc(c)}</td>`).join('')}<td class="v c">Change</td></tr>` : '';
+  const table = (rows) => `<table>${head}${rowsHTML(Fs, rows)}</table>`;
+  const sec = (label, rows) => `<div class="fsec"><div class="fsl">${label}</div>${table(rows)}</div>`;
   const income = [
-    row('1a', 'Total amount from Form(s) W-2, box 1', L['1a']),
-    row('1z', 'Add lines 1a through 1h', L['1z'], { t: true }),
-    row('2b', 'Taxable interest', L['2b']),
-    row('3a', 'Qualified dividends', L['3a']),
-    row('3b', 'Ordinary dividends', L['3b']),
-    row('4a', 'IRA distributions', L['4a']),
-    row('4b', 'Taxable amount <small>(Roth conversion)</small>', L['4b']),
-    row('7', 'Capital gain or (loss). Attach Schedule D', L['7']),
-    row('8', 'Additional income from Schedule 1, line 10', L['8']),
-    row('9', 'Total income. Add lines 1z, 2b, 3b, 4b, 5b, 6b, 7 and 8', L['9'], { t: true }),
-    row('10', 'Adjustments to income from Schedule 1, line 26', L['10']),
-    row('11', 'Adjusted gross income. Subtract line 10 from line 9', L['11'], { t: true }),
-  ].join('');
+    ['1a', 'Total amount from Form(s) W-2, box 1', L('1a')],
+    ['1z', 'Add lines 1a through 1h', L('1z'), { t: true }],
+    ['2b', 'Taxable interest', L('2b')],
+    ['3a', 'Qualified dividends', L('3a')],
+    ['3b', 'Ordinary dividends', L('3b')],
+    ['4a', 'IRA distributions', L('4a')],
+    ['4b', 'Taxable amount <small>(Roth conversion)</small>', L('4b')],
+    ['7', 'Capital gain or (loss). Attach Schedule D', L('7')],
+    ['8', 'Additional income from Schedule 1, line 10', L('8')],
+    ['9', 'Total income. Add lines 1z, 2b, 3b, 4b, 5b, 6b, 7 and 8', L('9'), { t: true }],
+    ['10', 'Adjustments to income from Schedule 1, line 26', L('10')],
+    ['11', 'Adjusted gross income. Subtract line 10 from line 9', L('11'), { t: true }],
+  ];
   const deductions = [
-    row('12', F.usedStandard ? 'Standard deduction' : 'Itemized deductions (Schedule A)', L['12']),
-    row('13a', 'Qualified business income deduction (Form 8995 or 8995-A)', L['13a']),
-    row('13b', 'Additional deductions from Schedule 1-A <small>(senior deduction)</small>', L['13b']),
-    row('14', 'Add lines 12, 13a and 13b', L['14']),
-    row('15', 'Taxable income. Subtract line 14 from line 11. If zero or less, enter -0-', L['15'], { t: true }),
-  ].join('');
+    ['12', two ? 'Standard deduction or itemized deductions (Schedule A)' : Fs[0].usedStandard ? 'Standard deduction' : 'Itemized deductions (Schedule A)', L('12')],
+    ['13a', 'Qualified business income deduction (Form 8995 or 8995-A)', L('13a')],
+    ['13b', 'Additional deductions from Schedule 1-A <small>(senior deduction)</small>', L('13b')],
+    ['14', 'Add lines 12, 13a and 13b', L('14')],
+    ['15', 'Taxable income. Subtract line 14 from line 11. If zero or less, enter -0-', L('15'), { t: true }],
+  ];
   const tax = [
-    row('16', 'Tax', L['16']),
-    row('17', 'Amount from Schedule 2, line 3', L['17']),
-    row('18', 'Add lines 16 and 17', L['18']),
-    row('19', 'Child tax credit or credit for other dependents <small>(not modeled)</small>', L['19']),
-    row('20', 'Amount from Schedule 3, line 8', L['20']),
-    row('21', 'Add lines 19 and 20', L['21']),
-    row('22', 'Subtract line 21 from line 18', L['22']),
-    row('23', 'Other taxes, including self-employment tax, from Schedule 2, line 21', L['23']),
-    row('24', 'Total tax. Add lines 22 and 23', L['24'], { t: true }),
-    row('25–33', 'Payments and withholding <small>(not in the intake)</small>', null),
-  ].join('');
-
-  // Schedules (only those with entries).
-  const s1 = S.s1;
+    ['16', 'Tax', L('16')],
+    ['17', 'Amount from Schedule 2, line 3', L('17')],
+    ['18', 'Add lines 16 and 17', L('18')],
+    ['19', 'Child tax credit or credit for other dependents <small>(not modeled)</small>', L('19')],
+    ['20', 'Amount from Schedule 3, line 8', L('20')],
+    ['21', 'Add lines 19 and 20', L('21')],
+    ['22', 'Subtract line 21 from line 18', L('22')],
+    ['23', 'Other taxes, including self-employment tax, from Schedule 2, line 21', L('23')],
+    ['24', 'Total tax. Add lines 22 and 23', L('24'), { t: true }],
+    ['25–33', 'Payments and withholding <small>(not in the intake)</small>', null],
+  ];
+  const any = (get) => Fs.some((F) => v0(get(F)));
   const sched = [];
-  const s1rows = [
-    row('3', 'Business income or (loss). Attach Schedule C', s1['3'], { skip: true }),
-    row('5', 'Rental real estate, royalties, partnerships, S corporations (Schedule E)', s1['5']),
-    s1.k1 ? row('', '<small>S corporation / partnership income (K-1)</small>', s1.k1) : '',
-    s1.other ? row('', '<small>Rental, royalties and other income</small>', s1.other) : '',
-    ...s1.losses.map((x) => row('', `<small>${esc(x.label)}</small>`, x.amount)),
-    s1.losses.length && Math.abs(s1.lossAllowed - sum(s1.losses)) > 0.5 ? row('', '<small>Loss allowed this year</small>', s1.lossAllowed) : '',
-    row('10', 'Additional income. Combine lines 1 through 9', s1['10'], { t: true }),
-    row('15', 'Deductible part of self-employment tax (Schedule SE)', s1['15'], { skip: true }),
-    ...s1.adj.map((x) => row('24z', `Other adjustments: ${esc(x.label || 'deduction')}`, x.amount)),
-    row('26', 'Adjustments to income. Add lines 11 through 25', s1['26'], { t: true }),
-  ].join('');
-  if (s1['10'] || s1['26'] || s1.losses.length) sched.push(`<div class="fsched">Schedule 1 — Additional Income and Adjustments to Income</div><table>${s1rows}</table>`);
-  const s2 = S.s2;
-  if (s2['3'] || s2['21']) sched.push(`<div class="fsched">Schedule 2 — Additional Taxes</div><table>${[
-    row('2', 'Alternative minimum tax (Form 6251)', s2['2'], { skip: true }),
-    row('3', 'Add lines 1z and 2', s2['3'], { t: true }),
-    row('4', 'Self-employment tax (Schedule SE)', s2['4'], { skip: true }),
-    row('11', 'Additional Medicare Tax (Form 8959)', s2['11'], { skip: true }),
-    row('12', 'Net investment income tax (Form 8960)', s2['12'], { skip: true }),
-    row('21', 'Total other taxes', s2['21'], { t: true }),
-  ].join('')}</table>`);
-  if (S.s3['8']) sched.push(`<div class="fsched">Schedule 3 — Additional Credits and Payments</div><table>${row('6a', 'General business credit (Form 3800)', S.s3['6a'])}${row('8', 'Total nonrefundable credits', S.s3['8'], { t: true })}</table>`);
-  if (S.a) sched.push(`<div class="fsched">Schedule A — Itemized Deductions</div><table>${[
-    row('5e', 'State and local taxes (limited)', S.a['5e']),
-    row('7', 'Total taxes you paid', S.a['7']),
-    row('12', 'Gifts by other than cash or check <small>(after AGI limits and the 0.5% floor)</small>', S.a['12'], { skip: true }),
-    S.a.carry > 0.5 ? row('', '<small>Charitable carryforward to future years</small>', S.a.carry) : '',
-    row('16', 'Other itemized deductions', S.a['16'], { skip: true }),
-    S.a.limit > 0.5 ? row('', '<small>Limitation on itemized deductions (37% bracket)</small>', -S.a.limit) : '',
-    row('17', 'Total itemized deductions', S.a['17'], { t: true }),
-  ].join('')}</table>`);
-  const d = S.d;
-  if (d['7'] || d['15'] || d['12']) sched.push(`<div class="fsched">Schedule D — Capital Gains and Losses</div><table>${[
-    row('7', 'Net short-term capital gain or (loss)', d['7']),
-    row('8b', 'Long-term capital gains', d.ltcg, { skip: true }),
-    row('12', 'Long-term loss from partnerships, S corporations (K-1)', d['12'], { skip: true }),
-    row('15', 'Net long-term capital gain or (loss)', d['15']),
-    row('16', 'Combine lines 7 and 15', d['16'], { t: true }),
-    d['21'] ? row('21', 'Loss allowed this year (limited to $3,000)', d['21']) : '',
-    d.carry > 0.5 ? row('', '<small>Capital loss carryover to future years</small>', d.carry) : '',
-  ].join('')}</table>`);
-  if (S.s1a) sched.push(`<div class="fsched">Schedule 1-A — Additional Deductions</div><table>${row('', 'Enhanced deduction for seniors (age 65+)', S.s1a, { t: true })}</table>`);
-  if (S.qbi) sched.push(`<div class="fsched">Form 8995 / 8995-A — Qualified Business Income Deduction</div><table>${row('15', 'Qualified business income deduction', S.qbi['15'], { t: true })}</table>`);
-  if (S.se) sched.push(`<div class="fsched">Schedule SE — Self-Employment Tax</div><table>${row('6', 'Net earnings from self-employment', S.se['6'])}${row('12', 'Self-employment tax', S.se['12'], { t: true })}${row('13', 'Deduction for one-half of self-employment tax', S.se['13'])}</table>`);
-  if (F.state && info.stateName) {
-    sched.push(`<div class="fsched">${esc(info.stateName)} — State Return (summary)</div><table>${row('', 'State taxable income', F.state.taxable || 0)}${row('', 'State income tax', F.state.tax || 0, { t: true })}</table>`);
-  }
+  const losses = byLabel(Fs, (F) => F.schedules.s1.losses);
+  const adj = byLabel(Fs, (F) => F.schedules.s1.adj);
+  if (any(S('s1', '10')) || any(S('s1', '26')) || losses.length) sched.push(`<div class="fsched">Schedule 1 — Additional Income and Adjustments to Income</div>${table([
+    ['3', 'Business income or (loss). Attach Schedule C', S('s1', '3'), { skip: true }],
+    ['5', 'Rental real estate, royalties, partnerships, S corporations (Schedule E)', S('s1', '5')],
+    ['', '<small>S corporation / partnership income (K-1)</small>', S('s1', 'k1'), { skip: true }],
+    ['', '<small>Rental, royalties and other income</small>', S('s1', 'other'), { skip: true }],
+    ...losses.map((x) => ['', `<small>${esc(x.label)}</small>`, x.get]),
+    ['10', 'Additional income. Combine lines 1 through 9', S('s1', '10'), { t: true }],
+    ['15', 'Deductible part of self-employment tax (Schedule SE)', S('s1', '15'), { skip: true }],
+    ...adj.map((x) => ['24z', `Other adjustments: ${esc(x.label || 'deduction')}`, x.get]),
+    ['26', 'Adjustments to income. Add lines 11 through 25', S('s1', '26'), { t: true }],
+  ])}`);
+  if (any(S('s2', '3')) || any(S('s2', '21'))) sched.push(`<div class="fsched">Schedule 2 — Additional Taxes</div>${table([
+    ['2', 'Alternative minimum tax (Form 6251)', S('s2', '2'), { skip: true }],
+    ['3', 'Add lines 1z and 2', S('s2', '3'), { t: true }],
+    ['4', 'Self-employment tax (Schedule SE)', S('s2', '4'), { skip: true }],
+    ['11', 'Additional Medicare Tax (Form 8959)', S('s2', '11'), { skip: true }],
+    ['12', 'Net investment income tax (Form 8960)', S('s2', '12'), { skip: true }],
+    ['21', 'Total other taxes', S('s2', '21'), { t: true }],
+  ])}`);
+  if (any(S('s3', '8'))) sched.push(`<div class="fsched">Schedule 3 — Additional Credits and Payments</div>${table([
+    ['6a', 'General business and other credits', S('s3', '6a')], ['8', 'Total nonrefundable credits', S('s3', '8'), { t: true }]])}`);
+  if (Fs.some((F) => F.schedules.a)) sched.push(`<div class="fsched">Schedule A — Itemized Deductions${two ? ' <small>(blank where the standard deduction is taken)</small>' : ''}</div>${table([
+    ['5e', 'State and local taxes (limited)', S('a', '5e')],
+    ['7', 'Total taxes you paid', S('a', '7')],
+    ['12', 'Gifts by other than cash or check <small>(after AGI limits and the 0.5% floor)</small>', S('a', '12'), { skip: true }],
+    ['', '<small>Charitable carryforward to future years</small>', S('a', 'carry'), { skip: true }],
+    ['16', 'Other itemized deductions', S('a', '16'), { skip: true }],
+    ['', '<small>Limitation on itemized deductions (37% bracket)</small>', (F) => -S('a', 'limit')(F), { skip: true }],
+    ['17', 'Total itemized deductions', S('a', '17'), { t: true }],
+  ])}`);
+  if (any(S('d', '7')) || any(S('d', '15')) || any(S('d', '12'))) sched.push(`<div class="fsched">Schedule D — Capital Gains and Losses</div>${table([
+    ['7', 'Net short-term capital gain or (loss)', S('d', '7')],
+    ['8b', 'Long-term capital gains', S('d', 'ltcg'), { skip: true }],
+    ['12', 'Long-term losses (K-1 and other)', S('d', '12'), { skip: true }],
+    ['15', 'Net long-term capital gain or (loss)', S('d', '15')],
+    ['16', 'Combine lines 7 and 15', S('d', '16'), { t: true }],
+    ['21', 'Loss allowed this year (limited to $3,000)', S('d', '21'), { skip: true }],
+    ['', '<small>Capital loss carryover to future years</small>', S('d', 'carry'), { skip: true }],
+  ])}`);
+  if (any((F) => F.schedules.s1a)) sched.push(`<div class="fsched">Schedule 1-A — Additional Deductions</div>${table([['', 'Enhanced deduction for seniors (age 65+)', (F) => F.schedules.s1a, { t: true }]])}`);
+  if (any(S('qbi', '15'))) sched.push(`<div class="fsched">Form 8995 / 8995-A — Qualified Business Income Deduction</div>${table([['15', 'Qualified business income deduction', S('qbi', '15'), { t: true }]])}`);
+  if (any(S('se', '12'))) sched.push(`<div class="fsched">Schedule SE — Self-Employment Tax</div>${table([
+    ['6', 'Net earnings from self-employment', S('se', '6')], ['12', 'Self-employment tax', S('se', '12'), { t: true }], ['13', 'Deduction for one-half of self-employment tax', S('se', '13')]])}`);
+  if (info.stateName) sched.push(`<div class="fsched">${esc(info.stateName)} — State Return (summary)</div>${table([
+    ['', 'State taxable income', (F) => (F.state ? F.state.taxable || 0 : 0)], ['', 'State income tax', (F) => (F.state ? F.state.tax || 0 : 0), { t: true }]])}`);
 
-  return `<div class="f1040"><div class="fw"><span>DRAFT</span></div><div class="fb">
+  return `<div class="f1040${two ? ' f2' : ''}"><div class="fw"><span>DRAFT</span></div><div class="fb">
     <div class="fdraft">${draft}</div>
     <div class="fhead"><div class="fform">Form<b>1040</b>Department of the Treasury—Internal Revenue Service</div>
       <div class="ftitle"><b>U.S. Individual Income Tax Return</b><small>${esc(info.scenario)}${info.basis ? ` · ${esc(info.basis)}` : ''}</small></div>

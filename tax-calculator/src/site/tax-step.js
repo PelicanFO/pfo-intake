@@ -19,7 +19,7 @@ import { STRATEGIES, defaultParams } from '../strategies/index.js';
 import { stateCodeFor } from '../tables/states/index.js';
 import { money, pct } from '../engine/ledger.js';
 import { augustaRule, familyPayroll, FOUNDATIONAL_PARAMS, entityOf } from './foundational.js';
-import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_SCOPES, ITEM_KINDS, lineItemsOf } from './plan.js';
+import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_SCOPES, ITEM_KINDS, INCOME_KINDS, lineItemsOf, baseIncomeItems } from './plan.js';
 import { beforeAfter, short, investChart, realisticPath, lineChart } from './charts.js';
 import { form1040HTML, form1040Lines, FORM1040_CSS } from './form1040.js';
 
@@ -108,6 +108,8 @@ function incomeView(fd) {
   return out;
 }
 
+export const incomeBufferOf = (saved = {}) => Math.min(0.9, Math.max(0, num(saved.incomeBuffer)));
+
 // ------------------------------------------------------------------ intake → model
 export function intakeToModel(fdIn = {}) {
   const ty = taxYearOf(fdIn);
@@ -129,8 +131,11 @@ export function intakeToModel(fdIn = {}) {
   if (!fd.state) notes.push({ text: 'State not entered — assumed Louisiana.', section: 'personal' });
   const code = stateCodeFor(stateName);
   p.state = code;
+  // Income entered as plan-wide line items (e.g. stock options) is part of the client's income.
+  const incomeItems = baseIncomeItems(saved);
   const income = num(fd.w2_income) + num(fd.business_income) + num(fd.st_cap_gains) + num(fd.lt_cap_gains)
-    + num(fd.interest_income) + num(fd.qualified_dividends) + num(fd.nonqualified_dividends) + num(fd.other_income);
+    + num(fd.interest_income) + num(fd.qualified_dividends) + num(fd.nonqualified_dividends) + num(fd.other_income)
+    + incomeItems.reduce((t, d) => t + d.amount, 0);
   let stateRate = null, stateRateSource = null;
   if (code === 'CUSTOM') {
     if (saved.stateRate !== undefined && saved.stateRate !== null && saved.stateRate !== '') {
@@ -157,6 +162,10 @@ export function intakeToModel(fdIn = {}) {
   // Business W-2 wages (for the QBI wage limit): Strategy assumptions, else the intake; blank = limit not applied.
   const wagesSaved = saved.qbiWages !== undefined && saved.qbiWages !== null && saved.qbiWages !== '';
   p.qbiWages = wagesSaved ? num(saved.qbiWages) : num(fd.biz_w2_wages) > 0 ? num(fd.biz_w2_wages) : null;
+  if (incomeItems.length) p.extraItems = incomeItems;
+  // Income buffer (v1.17.2): the share of income each strategy leaves un-offset. New clients are stamped
+  // 10%; clients from before keep 0% (their figures don't change) unless it's set under Scenario options.
+  m.incomeBuffer = incomeBufferOf(saved);
   m.db.contribution = num(saved.dbContribution);
   m.roth.conversion = num(saved.rothConversion);
   m.roth.retirementAge = num(fd.retirement_target_age) || 65;
@@ -288,7 +297,9 @@ export function dbSuggestion(fd = {}) {
   const p = base.model.profile;
   if (base.income <= 0 || p.businessIncome < 50000) return null;
   const baseTax = base.comparison.blocks.base.scenarios.none.rows.totalTax;
-  const cap = floorTo(Math.min(dbMaxForAge(fd.age), p.businessIncome * SIZING.dbShareOfBusiness), 5000);
+  // At most 90% of business income, less if the income buffer is larger.
+  const share = Math.min(SIZING.dbShareOfBusiness, 1 - base.model.incomeBuffer);
+  const cap = floorTo(Math.min(dbMaxForAge(fd.age), p.businessIncome * share), 5000);
   const amounts = [];
   const dbStep = cap > 300000 ? 50000 : 25000;
   for (let c = SIZING.dbMin; c < cap; c += dbStep) amounts.push(c);
@@ -555,25 +566,39 @@ function walkSteps(key, P, fd) {
   const extra = P.plan.items.filter((d) => keys.includes(d.key)).map(itemSentence);
   return [...walkBase(key, P, fd), ...extra];
 }
-const itemSentence = (d, entity = {}) => (d.kind === 'cost' ? `${d.label || 'Additional cost'}: ${money(d.amount)} paid.`
-  : `${d.label || ITEM_KIND_LABEL[d.kind]}: ${money(d.amount)} deducted from ${d.kind === 'business' ? (entity.kind === 'ccorp' ? 'the corporation\'s income' : 'business income') : 'your ordinary income'}.`);
+const itemSentence = (d, entity = {}) => {
+  const name = d.label || ITEM_KIND_LABEL[d.kind];
+  if (d.kind === 'cost') return `${name}: ${money(d.amount)} paid.`;
+  if (INCOME_KINDS.includes(d.kind)) return `${name}: ${money(d.amount)} of ${ITEM_KIND_LABEL[d.kind].toLowerCase()} added.`;
+  if (d.kind === 'itemized') return `${name}: ${money(d.amount)} itemized deduction.`;
+  if (d.kind === 'capitalLoss') return `${name}: ${money(d.amount)} capital loss against your gains.`;
+  if (d.kind === 'credit') return `${name}: ${money(d.amount)} credit against your tax.`;
+  return `${name}: ${money(d.amount)} deducted from ${d.kind === 'business' ? (entity.kind === 'ccorp' ? 'the corporation\'s income' : 'business income') : 'your ordinary income'}.`;
+};
 
 // ------------------------------------------------------------------ line items (one list, two editors)
 // Scenario options shows every line item; a strategy's detail page shows the ones that belong to it.
 // Both edit saved.deductions (plan.js lineItemsOf), so the same item reads the same everywhere.
-const ITEM_KIND_LABEL = { business: 'Business deduction', personal: 'Personal deduction', cost: 'Cost' };
+const ITEM_KIND_LABEL = {
+  w2: 'W-2 / salary income', options: 'Stock option income (NSO exercise)', bizIncome: 'Business income', stcg: 'Short-term capital gain',
+  ltcg: 'Long-term capital gain', interest: 'Interest income', qdiv: 'Qualified dividends', odiv: 'Non-qualified dividends', other: 'Other income (rental, royalties)',
+  business: 'Business deduction', personal: 'Personal deduction (above the line)', itemized: 'Itemized deduction', capitalLoss: 'Capital loss',
+  credit: 'Tax credit', cost: 'Cost (paid out)',
+};
+const KIND_GROUPS = [['Income', INCOME_KINDS], ['Deductions', ['business', 'personal', 'itemized', 'capitalLoss']], ['Other', ['credit', 'cost']]];
 const SCOPE_LABEL = { plan: 'Whole plan', db: 'Owner\'s Benefit Plan', augusta: 'Augusta Rule', payroll: 'Family Payroll', roth: 'Roth Conversion', film: 'Film', charitable: 'Charitable', leap: 'LEAP' };
 
 /** Editor rows for the line items whose scope is in `scopes`; "+ Add" creates one with `addScope`. */
 function lineItemsEditorHTML(saved, { scopes = ITEM_SCOPES, addScope = 'plan', cls = '' } = {}) {
   const opts = (map, cur) => Object.entries(map).map(([v, l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
   const rows = lineItemsOf(saved).map((d, i) => ({ d, i })).filter(({ d }) => scopes.includes(d.scope)).map(({ d, i }) => `<div class="tx-li-row">
-      <span class="tx-input"><select data-tx-li="${i}:kind" aria-label="Type">${opts(ITEM_KIND_LABEL, ITEM_KINDS.includes(d.kind) ? d.kind : 'business')}</select></span>
+      <span class="tx-input"><select data-tx-li="${i}:kind" aria-label="Type">${KIND_GROUPS.map(([g, ks]) => `<optgroup label="${g}">${ks.map((k) => `<option value="${k}"${(ITEM_KINDS.includes(d.kind) ? d.kind : 'business') === k ? ' selected' : ''}>${esc(ITEM_KIND_LABEL[k])}</option>`).join('')}</optgroup>`).join('')}</select></span>
       <span class="tx-input"><input type="text" data-tx-li="${i}:label" value="${esc(d.label || '')}" placeholder="Description" aria-label="Description"></span>
       <span class="tx-input tx-money"><input type="text" inputmode="decimal" data-money data-tx-li="${i}:amount" value="${esc(commas(num(d.amount)))}" placeholder="0" aria-label="Amount"></span>
       <span class="tx-input"><select data-tx-li="${i}:scope" aria-label="Applies to">${opts(SCOPE_LABEL, d.scope)}</select></span>
       <button type="button" class="tx-ded-del" data-tx-li-del="${i}" aria-label="Remove line item">×</button></div>`).join('');
-  return `<div class="tx-li ${cls}"><div class="tx-ded-head"><span>Line items</span><button type="button" class="tx-link" data-tx-li-add="${addScope}">+ Add line item</button></div>${rows}</div>`;
+  return `<div class="tx-li ${cls}"><div class="tx-li-head"><h3>Line items</h3><button type="button" class="btn btn-sm tx-li-add" data-tx-li-add="${addScope}">+ Add line item</button></div>
+    ${rows || '<p class="tx-li-empty">Income (e.g. stock options), deductions, credits or costs.</p>'}</div>`;
 }
 
 /** Applies an edit to the line-item list (moving any v1.17.0 saved.items into it). */
@@ -678,10 +703,18 @@ export function renderTaxStep(root, fd, handlers) {
   const optionsEl = root.querySelector('#tx-options');
 
   const effective = () => withAutoDb({ ...fd, __tax: saved });
+  // 'plan' (the tax plan) or '1040' (the Form 1040 drafts); the right-hand column works in both.
+  let view = handlers.view === '1040' ? '1040' : 'plan';
+  const setView = (v) => { view = v; if (handlers.onView) handlers.onView(v); draw(); window.scrollTo(0, 0); };
   const draw = () => {
     const f = effective();
     const a = analyze(f);
     headEl.innerHTML = docHeadHTML(a, handlers.clientName);
+    if (view === '1040' && a.income > 0) {
+      resultsEl.innerHTML = draftsHTML(form1040Drafts(f, handlers.clientName));
+      builderEl.innerHTML = builderHTML(planFor(f), suggestions(f));
+      return;
+    }
     if (a.income <= 0) {
       resultsEl.innerHTML = `<section class="tx-card tx-empty"><h3>No income entered yet</h3>
         <p>Add the client's income in the intake to build the tax plan.</p>
@@ -722,6 +755,8 @@ export function renderTaxStep(root, fd, handlers) {
       saved.params[sid] = saved.params[sid] || {};
       if (el.value === '') delete saved.params[sid][pk];
       else saved.params[sid][pk] = kind === 'pct' ? num(el.value) / 100 : num(el.value);
+    } else if (key === 'incomeBuffer') {
+      saved.incomeBuffer = Math.min(0.9, Math.max(0, num(el.value) / 100));
     } else if (key === 'stateRate') {
       saved.stateRate = el.value === '' ? null : num(el.value) / 100;
     } else if (key === 'qbiType') {
@@ -756,6 +791,27 @@ export function renderTaxStep(root, fd, handlers) {
   });
   root.onclick = (e) => {
     if (e.target.closest('label, input, textarea, summary')) return;
+    const vw = e.target.closest('[data-tx-view]');
+    if (vw) { setView(vw.dataset.txView); return; }
+    const dt = e.target.closest('[data-tx-draft]');
+    if (dt) { draftTab = dt.dataset.txDraft; draw(); return; }
+    const pr = e.target.closest('[data-tx-draft-print]');
+    if (pr) {
+      const D = form1040Drafts(effective(), handlers.clientName);
+      const ids = pr.dataset.txDraftPrint === 'both' ? ['none', 'plan'] : [draftTab];
+      handlers.print(form1040Document(D, ids));
+      return;
+    }
+    if (e.target.closest('[data-tx-draft-email]')) { draftEmailOpen = !draftEmailOpen; draw(); return; }
+    if (e.target.closest('[data-tx-draft-send]')) {
+      const input = resultsEl.querySelector('[data-tx-draft-to]');
+      const status = resultsEl.querySelector('.tx-draft-status');
+      draftEmailTo = input ? input.value.trim() : '';
+      const say = (msg, ok) => { if (status) { status.textContent = msg; status.className = `tx-draft-status ${ok ? 'ok' : 'err'}`; } };
+      say('Sending…', true);
+      Promise.resolve(handlers.email(form1040Drafts(effective(), handlers.clientName), draftEmailTo)).then((r) => say(r.msg, r.ok)).catch((err) => say(String(err), false));
+      return;
+    }
     const g = e.target.closest('[data-tx-gtab]');
     if (g) { growthTab = g.dataset.txGtab; draw(); return; }
     if (e.target.closest('[data-tx-recommended]')) { const P = planFor(effective()); saved.plan = { ...P.rec, adv: [...P.rec.adv] }; draw(); handlers.save({ ...saved }); return; }
@@ -801,7 +857,7 @@ export function renderTaxStep(root, fd, handlers) {
       draw(); handlers.save({ ...saved });
     }
   };
-  return { hasResults: built.income > 0 };
+  return { hasResults: built.income > 0, setView };
 }
 
 function profileChips(a) {
@@ -813,6 +869,8 @@ function profileChips(a) {
     ['W-2 income', p.w2], ['Business income', p.businessIncome], ['Short-term gains', p.stcg], ['Long-term gains', p.ltcg],
     ['Interest', p.interest], ['Qualified dividends', p.qualifiedDividends], ['Non-qualified dividends', p.nonqualifiedDividends],
     ['Other income', p.otherIncome],
+    ['Line-item income', (p.extraItems || []).reduce((t, d) => t + d.amount, 0)],
+    ['Income buffer', a.model.incomeBuffer > 0 ? pctOf(a.model.incomeBuffer) : ''],
     ['QBI', p.businessIncome > 0 ? QBI_LABEL[p.qbiType] : ''], ['Business W-2 wages', p.businessIncome > 0 && p.qbiType !== 'none' ? p.qbiWages || 0 : 0],
   ].filter(([, v]) => v);
   return chips.map(([k, v]) => `<div class="tx-chip"><span>${esc(k)}</span><b>${typeof v === 'number' ? money(v) : esc(v)}</b></div>`).join('');
@@ -1068,7 +1126,9 @@ function optionsHTML(built, saved, fd) {
     <span class="tx-input tx-${kind}"><input type="text" inputmode="decimal" data-tax="${key}" ${kind === 'money' ? 'data-money' : ''} value="${esc(value)}" placeholder="0"></span>
     ${hint ? `<small>${hint}</small>` : ''}</label>`;
   const taxDeferred = taxDeferredBalance(fd);
-  let html = `<section class="tx-card tx-options"><h3>Scenario options</h3>`;
+  let html = `<section class="tx-card tx-items tx-items-aside">${lineItemsEditorHTML(saved, { cls: 'tx-li-narrow' })}</section>
+    <section class="tx-card tx-options"><h3>Scenario options</h3>`;
+  html += field('incomeBuffer', 'Income buffer', +(m.incomeBuffer * 100).toFixed(2), 'Share of income each strategy leaves un-offset, in case actual income comes in lower.', 'pct');
   if (built.stateCode === 'CUSTOM') {
     const v = saved.stateRate !== undefined && saved.stateRate !== null ? +(saved.stateRate * 100).toFixed(3) : (built.stateRate ? +(built.stateRate * 100).toFixed(2) : '');
     html += field('stateRate', `${built.stateName} income tax rate`, v, built.stateRateSource === 'intake' ? `Estimated from the ${built.taxYear.basis === 'current' ? 'current' : 'prior'}-year state tax in the intake.` : 'Approximate flat rate on income.', 'pct');
@@ -1077,7 +1137,6 @@ function optionsHTML(built, saved, fd) {
     : m.profile.businessIncome > 0 ? `Foundational strategy. <button type="button" class="tx-link" data-tx-autodb>Use the suggested amount</button>` : 'Funded from business income; none in the intake.';
   html += field('dbContribution', 'Owner\'s benefit plan contribution', commas(m.db.contribution), dbHint);
   html += field('rothConversion', 'Roth conversion', commas(m.roth.conversion), taxDeferred ? `Pre-tax retirement balance in the intake: ${money(taxDeferred)}.` : 'Foundational strategy; can be combined with an advanced strategy.');
-  html += lineItemsEditorHTML(saved, { cls: 'tx-li-narrow' });
   const aug = augustaRule(fd, m, saved);
   const pay = familyPayroll(fd, m, saved);
   const plain = (key, label, value, placeholder, hint, kind = '') => `<label class="tx-field tx-field-sm"><span>${esc(label)}</span>
@@ -1150,7 +1209,7 @@ function breakdownRows(ctx, plan, pv) {
 
   head('Income');
   line('W-2 wages', nsit.income.w2, sit.income.w2, { skipZero: true });
-  const biz0 = +a.model.profile.businessIncome || 0;
+  const biz0 = nsit.income.business;
   const adj = [];
   if (!ccorp && plan.rent > 0.5) adj.push(['Less Augusta Rule rent', plan.rent, 'paid to you tax-free (§280A(g))']);
   if (!ccorp && plan.payDeduction > 0.5) adj.push(['Less children\'s wages + employer payroll tax', plan.payDeduction, '']);
@@ -1288,6 +1347,7 @@ export function renderTaxDetail(root, fdIn, { scenario = null, block = 'base' } 
       <div class="tx-hero-side"><div><span>Total tax liability</span><b>${money(before)} → ${money(plan.liability)}</b></div></div>
     </section>
     ${warnings.length ? `<ul class="tx-warnlist">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    <section class="tx-card tx-items">${lineItemsEditorHTML(saved, { scopes: selKeys(sel), addScope: sel.adv[0] || selKeys(sel)[0], cls: 'tx-li-wide' })}</section>
     ${extra ? `<section class="tx-card"><h3>How it works</h3><p class="tx-gsub">${esc(CLIENT_BLURB[extra.id])}</p>${visual}</section>` : ''}
     <section class="tx-card"><h3>Without vs. with ${esc(label)}</h3>
       <div class="tx-viz tx-viz-detail">${beforeAfter(before, plan.liability, 'With strategy')}</div>
@@ -1295,7 +1355,6 @@ export function renderTaxDetail(root, fdIn, { scenario = null, block = 'base' } 
       <tbody>${breakdownRows(ctx, plan, pv)}</tbody></table></div>
       <div class="tx-savings-line"><span>Estimated savings</span><b class="${savings < 0 ? 'down' : 'up'}">${money(savings)}</b></div>
     </section>
-    <section class="tx-card tx-items">${lineItemsEditorHTML(saved, { scopes: selKeys(sel), addScope: sel.adv[0] || selKeys(sel)[0], cls: 'tx-li-wide' })}</section>
     ${growth}
     <section class="tx-card"><h3>How it's calculated</h3>${how}</section>`;
 
@@ -1531,40 +1590,34 @@ export function form1040Drafts(fdIn, clientName = '') {
   if (P.mode !== 'none' && P.plan.savings > 0.5) {
     const label = `With ${planNames(P.sel).join(' + ')}`;
     drafts.push({ id: 'plan', label, html: form1040HTML(P.plan.res, { ...info, scenario: `Draft · ${label.toLowerCase()}` }), lines: form1040Lines(P.plan.res).lines });
+    drafts.push({ id: 'compare', label: 'Side by side', tab: 'Side by side', html: form1040HTML([none, P.plan.res], { ...info, scenario: `Draft · no planning vs. ${label.toLowerCase()}`, columns: ['No planning', 'With plan'] }) });
   }
-  return { client: name, year: a.model.year, drafts, css: FORM1040_CSS, hasPlan: drafts.length > 1 };
+  return { client: name, year: a.model.year, drafts, css: FORM1040_CSS, hasPlan: drafts.length > 1, advisorEmail: String(fd.advisor_email || '').trim() };
 }
 
 /** A complete HTML document with the chosen drafts (for printing / PDF and for email). */
-export function form1040Document(D, ids = null, title = '') {
-  const list = D.drafts.filter((d) => !ids || ids.includes(d.id));
+export function form1040Document(D, ids = ['none', 'plan'], title = '') {
+  const list = D.drafts.filter((d) => ids.includes(d.id));
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>${esc(title || `Draft Form 1040 — ${D.client}`)}</title><style>${D.css}
 body{margin:16px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{body{margin:0}.f1040{page-break-after:always;break-after:page;margin:0 auto}}</style></head><body>${list.map((d) => d.html).join('')}</body></html>`;
 }
 
-let draftTab = 'none';
-/**
- * The drafts page. handlers: { print(doc, title), email(D, ids) } — index.html opens the print dialog
- * (save as PDF) and sends the email (Planning Team Lead / @pelicanfo.com only).
- */
-export function renderTax1040(root, fd, handlers) {
-  const D = form1040Drafts(fd, handlers.clientName);
-  if (!D) { root.innerHTML = '<section class="tx-card tx-empty"><h3>No income entered yet</h3></section>'; return; }
+let draftTab = 'none', draftEmailOpen = false, draftEmailTo = null;
+/** The drafts area of the tax page (tabs, side by side, download, email). */
+function draftsHTML(D) {
+  if (!D) return '';
   if (!D.drafts.some((d) => d.id === draftTab)) draftTab = 'none';
   const cur = D.drafts.find((d) => d.id === draftTab);
-  const tabs = D.drafts.map((d) => `<button type="button" data-tx-draft="${d.id}" aria-selected="${d.id === draftTab}">${esc(d.label)}</button>`).join('');
-  root.innerHTML = `<style>${D.css}</style>
-    <div class="tx-draftbar"><div class="tx-seg tx-seg-sm">${tabs}</div>
+  const tabs = D.drafts.map((d) => `<button type="button" data-tx-draft="${d.id}" aria-selected="${d.id === draftTab}">${esc(d.tab || d.label)}</button>`).join('');
+  return `<style>${D.css}</style>
+    <div class="tx-draftbar">
+      <button type="button" class="btn btn-sm" data-tx-view="plan">← Tax plan</button>
+      <div class="tx-seg tx-seg-sm">${tabs}</div>
       <div class="tx-draft-actions"><button type="button" class="btn btn-sm" data-tx-draft-print="one">Download PDF</button>
         ${D.hasPlan ? '<button type="button" class="btn btn-sm" data-tx-draft-print="both">Download both</button>' : ''}
         <button type="button" class="btn btn-sm btn-primary" data-tx-draft-email>Email drafts</button></div></div>
-    ${D.hasPlan ? '' : '<p class="tx-gsub">Select strategies on the tax plan to add a draft with the plan.</p>'}
+    ${draftEmailOpen ? `<div class="tx-draft-email"><input type="email" data-tx-draft-to placeholder="name@pelicanfo.com" value="${esc(draftEmailTo ?? D.advisorEmail ?? '')}" aria-label="Send to">
+      <button type="button" class="btn btn-sm btn-primary" data-tx-draft-send>Send</button><span class="tx-draft-status"></span></div>` : ''}
+    ${D.hasPlan ? '' : '<p class="tx-gsub">Select strategies to add a draft with the plan.</p>'}
     <div class="tx-draft-sheet">${cur.html}</div>`;
-  root.onclick = (e) => {
-    const t = e.target.closest('[data-tx-draft]');
-    if (t) { draftTab = t.dataset.txDraft; renderTax1040(root, fd, handlers); return; }
-    const pr = e.target.closest('[data-tx-draft-print]');
-    if (pr) { const ids = pr.dataset.txDraftPrint === 'both' ? null : [draftTab]; handlers.print(form1040Document(D, ids), D); return; }
-    if (e.target.closest('[data-tx-draft-email]')) handlers.email(D);
-  };
 }

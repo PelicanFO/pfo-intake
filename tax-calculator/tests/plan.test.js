@@ -226,10 +226,11 @@ suite('Form 1040 drafts reconcile with the calculation', (t) => {
   const D0 = form1040Drafts({ ...fd, __tax: { ...(fd.__tax || {}), selectMode: true } });
   t.equal(D0.drafts.map((d) => d.id).join(','), 'none', 'nothing selected: only the no-planning draft');
   const D = form1040Drafts({ ...fd, __tax: { ...(fd.__tax || {}), plan: { ...none, db: true, adv: ['leap'] } } });
-  t.equal(D.drafts.map((d) => d.id).join(','), 'none,plan', 'with a plan: both drafts');
+  t.equal(D.drafts.map((d) => d.id).join(','), 'none,plan,compare', 'with a plan: both drafts and the side-by-side');
+  t.ok(/No planning/.test(D.drafts[2].html) && /With plan/.test(D.drafts[2].html) && /Change/.test(D.drafts[2].html), 'side-by-side has both columns and the change');
   t.ok(/DRAFT — FOR ILLUSTRATION ONLY/.test(D.drafts[1].html) && /DO NOT FILE/.test(D.drafts[1].html), 'marked as a draft not to be filed');
   const bytes = (x) => encodeURIComponent(x).replace(/%[0-9A-F]{2}/g, '_').length;
-  t.ok(bytes(form1040Document(D)) < 45000 || D.drafts.every((d) => bytes(form1040Document(D, [d.id])) < 45000), 'fits the email size limit (one or two emails)');
+  t.ok(bytes(form1040Document(D, ['none', 'plan', 'compare'])) < 45000 || D.drafts.every((d) => bytes(form1040Document(D, [d.id])) < 45000), 'fits the email size limit (one or two emails)');
 });
 
 suite('Line items: one list for Scenario options and detail pages', (t) => {
@@ -241,4 +242,51 @@ suite('Line items: one list for Scenario options and detail pages', (t) => {
   t.ok(old.ctx.ded.length === 1 && old.ctx.ded[0].scope === 'plan', 'deductions saved before (no scope) stay plan-wide Additional Deductions');
   const cost = planFor({ ...fd, __tax: { ...(fd.__tax || {}), deductions: [{ kind: 'cost', label: 'Fee', amount: 4000, scope: 'plan' }], plan: { ...none, ded: true, db: true } } });
   t.close(cost.plan.savings, computePlan(cost.ctx, { ...none, db: true }).savings - 4000, 0.01, 'a plan-wide cost lowers the plan\'s savings');
+});
+
+suite('Income buffer', (t) => {
+  const fd = client();
+  const at = (b) => analyze({ ...fd, __tax: { ...(fd.__tax || {}), incomeBuffer: b } });
+  const a0 = at(undefined), a10 = at(0.1), a25 = at(0.25);
+  const k1 = (a) => a.comparison.blocks.base.scenarios.leap.situation.businessLosses[0].amount;
+  t.close(k1(a10), k1(a0) * 0.9, 0.01, 'LEAP K-1 sized on 90% of business income at a 10% buffer');
+  t.close(k1(a25), k1(a0) * 0.75, 0.01, 'buffer can be changed (25%)');
+  const gift = (a) => a.comparison.blocks.base.scenarios.charitable.situation.charitable[0].amount;
+  t.close(gift(a10), gift(a0) * 0.9, 0.01, 'charitable gift buffered too');
+  const film = (a) => a.comparison.blocks.base.scenarios.film.situation.businessLosses[0].amount;
+  t.close(film(a10), film(a0) * 0.9, 0.01, 'film buffered too');
+  t.equal(a0.model.incomeBuffer, 0, 'no buffer saved (clients before v1.17.2): none applied');
+  t.ok(a10.comparison.blocks.base.scenarios.leap.savings < a0.comparison.blocks.base.scenarios.leap.savings, 'a buffer means smaller savings');
+  const manual = analyze({ ...fd, __tax: { ...(fd.__tax || {}), incomeBuffer: 0.1 } });
+  t.ok(manual.comparison.blocks.base.scenarios.leap.ledger.sections.some((s) => s.lines.some((l) => /income buffer/.test(l.calc || ''))), 'shown in the sizing calculation');
+});
+
+suite('Line items: income, itemized, capital loss, credit', (t) => {
+  const fd = client();
+  const w = (items) => ({ ...fd, __tax: { ...(fd.__tax || {}), deductions: items } });
+  const base = analyze(fd), opt = analyze(w([{ kind: 'options', label: 'NSO exercise', amount: 200000, scope: 'plan' }]));
+  t.equal(opt.income, base.income + 200000, 'plan-wide income is the client\'s income');
+  t.equal(opt.comparison.blocks.base.scenarios.none.situation.income.w2, 150000 + 200000, 'stock option income is W-2 compensation');
+  t.ok(opt.comparison.blocks.base.baseline > base.comparison.blocks.base.baseline + 50000, 'baseline tax includes it');
+  const P = planFor(w([{ kind: 'options', label: 'NSO', amount: 200000, scope: 'plan' }]));
+  t.ok(!P.ctx.avail.ded, 'income is not a plan part (no Additional Deductions entry for it)');
+  const check = (name, res) => {
+    const L = form1040Lines(res).lines, R = res.return;
+    t.close(L['11'], R.agi, 0.5, `${name}: line 11 = AGI`);
+    t.close(L['15'], R.taxableIncome, 0.5, `${name}: line 15 = taxable income`);
+    t.close(L['24'], R.totals.total - R.totals.state, 0.5, `${name}: line 24 = federal tax`);
+  };
+  const all = w([
+    { kind: 'options', label: 'NSO', amount: 100000, scope: 'plan' }, { kind: 'stcg', label: 'Trade', amount: 30000, scope: 'plan' },
+    { kind: 'qdiv', label: 'Div', amount: 10000, scope: 'plan' }, { kind: 'other', label: 'Royalties', amount: 15000, scope: 'plan' },
+    { kind: 'itemized', label: 'Mortgage interest', amount: 60000, scope: 'film' }, { kind: 'capitalLoss', label: 'Harvested loss', amount: 40000, scope: 'film' },
+    { kind: 'credit', label: 'R&D credit', amount: 8000, scope: 'film' }, { kind: 'bizIncome', label: 'Side business', amount: 50000, scope: 'film' },
+  ]);
+  const Pa = planFor(all);
+  const r = computePlan(Pa.ctx, { ...none, adv: ['film'] }).res;
+  check('every kind', r);
+  check('every kind, baseline', Pa.a.comparison.blocks.base.scenarios.none);
+  t.ok(r.return.creditAllowed >= 8000 - 0.5, 'credit applied');
+  t.ok(r.situation.capitalLosses.some((x) => x.label === 'Harvested loss'), 'capital loss on Schedule D');
+  t.ok(!r.return.usedStandard, 'itemized deduction makes itemizing worthwhile');
 });
