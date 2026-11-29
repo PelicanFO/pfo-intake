@@ -1279,7 +1279,6 @@ function breakdownRows(ctx, plan, pv) {
   return out.join('');
 }
 
-const pillsHTML = (groups) => `<div class="tx-pillgroups">${groups.filter(([, ps]) => ps.length).map(([g, ps]) => `<div class="tx-pillgroup"><span>${g}</span><div class="tx-pills">${ps.join('')}</div></div>`).join('')}</div>`;
 
 /**
  * @param handlers { select(scenarioId, block), save(taxInputs) }
@@ -1287,8 +1286,9 @@ const pillsHTML = (groups) => `<div class="tx-pillgroups">${groups.filter(([, ps
 export function renderTaxDetail(root, fdIn, { scenario: scenarioIn = null, block: blockIn = 'base' } = {}, handlers) {
   const saved = { ...(fdIn.__tax || {}) };
   const effective = () => withAutoDb({ ...fdIn, __tax: saved });
-  root.innerHTML = `<div class="txd-top"></div><div class="tx-layout"><div class="txd-main"></div><aside class="tx-aside"><div class="txd-builder"></div><div class="txd-options"></div></aside></div>`;
-  const topEl = root.querySelector('.txd-top'), mainEl = root.querySelector('.txd-main');
+  // Which strategy is shown comes from the tax plan page; strategies are selected in the right-hand column.
+  root.innerHTML = `<div class="tx-layout"><div class="txd-main"></div><aside class="tx-aside"><div class="txd-builder"></div><div class="txd-options"></div></aside></div>`;
+  const mainEl = root.querySelector('.txd-main');
   const builderEl = root.querySelector('.txd-builder'), optionsEl = root.querySelector('.txd-options');
   let cur, block, foundationOnly, extra, addScope = 'plan';
 
@@ -1320,13 +1320,6 @@ export function renderTaxDetail(root, fdIn, { scenario: scenarioIn = null, block
     const before = none.rows.totalOutlay + pv;
     const savings = plan.savings;
 
-    const applies = new Set(strategyRows(cmp, 'base').filter((r) => r.applies && r.savings > 0.5).map((r) => r.id));
-    const pill = (id, b, label) => `<button type="button" data-tx-pick="${id}"${b ? ` data-tx-pick-block="${b}"` : ''} aria-selected="${id === cur && (!b || b === block || !!extra)}">${esc(label)}</button>`;
-    const tabs = pillsHTML([
-      ['Foundational', [...(model.db.contribution > 0 ? [pill('none', 'db', FOUNDATION.db.label)] : []), ...extras.map((x) => pill(x.id, 'base', FOUNDATION[x.id].label))]],
-      ['Advanced', ADVANCED.filter((id) => applies.has(id) || id === cur).map((id) => pill(id, null, labelOfScenario(id)))],
-    ]);
-    const blockTabs = !extra && !foundationOnly && blocks.length > 1 ? `<div class="tx-pairbar"><span>Combine with</span><div class="tx-seg tx-seg-sm">${blocks.map((b) => `<button type="button" data-tx-pick-block="${b}" aria-selected="${b === block}">${b === 'base' ? 'Nothing' : esc(FOUNDATION[b].short)}</button>`).join('')}</div></div>` : '';
     const label = extra ? FOUNDATION[extra.id].label : foundationOnly ? FOUNDATION[block].label : block !== 'base' ? `${labelOfScenario(scenario)} + ${FOUNDATION[block].short}` : labelOfScenario(scenario);
     const warnings = (extra ? [] : res.warnings).map(simplifyWarning);
 
@@ -1360,7 +1353,6 @@ export function renderTaxDetail(root, fdIn, { scenario: scenarioIn = null, block
          <div class="tx-table-wrap"><table class="tx-compare"><thead><tr><th>Child</th><th>Wages</th><th>Payroll tax</th><th>Federal income tax</th></tr></thead><tbody>
          ${extra.perChild.map((c, i) => `<tr><th scope="row">${c.age !== null ? `Age ${c.age}` : `Child ${i + 1}`}</th><td>${money(extra.wage)}</td><td>${money(c.fica * 2 + c.futa)}</td><td>${extra.wage <= extra.stdSingle ? '$0' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
 
-    topEl.innerHTML = `${tabs}${blockTabs}`;
     mainEl.innerHTML = `
       <section class="tx-hero tx-hero-detail">
         <div><div class="tx-hero-label">${esc(label)}</div>
@@ -1392,24 +1384,7 @@ export function renderTaxDetail(root, fdIn, { scenario: scenarioIn = null, block
     if (side.change(e)) return;
     if (e.target.matches('[data-tx-aml]')) { setAml(e.target); draw(); }
   };
-  root.onclick = (e) => {
-    if (side.click(e)) return;
-    detailClick(cur, block, foundationOnly || !!extra, handlers)(e);
-  };
-}
-
-function detailClick(scenario, block, foundationOnly, handlers) {
-  return (e) => {
-    const p = e.target.closest('[data-tx-pick]');
-    if (p) {
-      // Foundational pills carry their block; advanced pills keep the current pairing.
-      const nb = p.dataset.txPickBlock || (foundationOnly ? 'base' : block);
-      handlers.select(p.dataset.txPick, nb);
-      return;
-    }
-    const b = e.target.closest('[data-tx-pick-block]');
-    if (b) handlers.select(scenario, b.dataset.txPickBlock);
-  };
+  root.onclick = (e) => { side.click(e); }; // no return value: `return false` would cancel checkbox clicks
 }
 
 // ------------------------------------------------------------------ growth over time
