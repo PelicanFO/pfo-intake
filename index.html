@@ -589,7 +589,10 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
         <div>
           <div style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:600;color:var(--navy);letter-spacing:.01em;" id="taxdetail-client-title"></div>
         </div>
-        <button class="btn btn-primary btn-sm" id="taxdetail-back-btn">← Back to tax plan</button>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="taxdetail-1040-btn">Form 1040 drafts</button>
+          <button class="btn btn-primary btn-sm" id="taxdetail-back-btn">← Back to tax plan</button>
+        </div>
       </div>
       <div id="taxdetail-root"></div>
     </div>
@@ -817,9 +820,25 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.17.2'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.17.3'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
+// Every tax-calculator module is loaded with the release version (an import map), so after a release a
+// browser never mixes the new tax page with cached older engine files (GitHub Pages caches ~10 min).
+// Add new module files here.
+(function () {
+  const files = ['engine/brackets.js','engine/compare.js','engine/ledger.js','engine/model.js','engine/retirement.js','engine/rules.js','engine/scenarios.js','engine/taxReturn.js',
+    'strategies/index.js','strategies/charitable.js','strategies/film.js','strategies/leap.js','strategies/solar.js','tables/federal.js','tables/states/index.js',
+    'site/charts.js','site/form1040.js','site/foundational.js','site/plan.js'];
+  try {
+    const imports = {};
+    files.forEach(f => { imports[new URL('tax-calculator/src/' + f, location.href).href] = new URL('tax-calculator/src/' + f + '?v=' + encodeURIComponent(APP_VERSION), location.href).href; });
+    const map = document.createElement('script');
+    map.type = 'importmap';
+    map.textContent = JSON.stringify({imports});
+    document.head.appendChild(map);
+  } catch (e) { /* older browsers: modules load without the version */ }
+})();
 const SUPABASE_URL      = 'https://ufyxthiuidnckzuxgywu.supabase.co/';
 const SUPABASE_ANON_KEY = 'sb_publishable_xnzv7gdE-X-q9b47R0Nhag_s-wJ016Q';
 const PROXY_URL         = 'https://pelican-ai-proxy.truehart-matthew.workers.dev/';
@@ -1309,8 +1328,8 @@ async function sendTax1040Email(D, toRaw) {
   const today = new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
   // One email with the drafts (and the side-by-side), or one per draft when that passes the size limit.
   const ids = D.drafts.map(d => d.id);
-  const all = taxModule.form1040Document(D, ids);
-  const parts = new Blob([all]).size <= 45000 ? [{ids, doc: all}] : ids.map(id => ({ids: [id], doc: taxModule.form1040Document(D, [id])}));
+  const all = taxModule.form1040EmailDocument(D, ids);
+  const parts = new Blob([all]).size <= 45000 ? [{ids, doc: all}] : ids.map(id => ({ids: [id], doc: taxModule.form1040EmailDocument(D, [id])}));
   if (parts.some(p => new Blob([p.doc]).size > 49000)) return {ok: false, msg: 'The draft is too large to email. Use Download PDF instead.'};
   try {
     if (!window.emailjs) {
@@ -1640,6 +1659,7 @@ function wireButtons() {
   });
   document.getElementById('export-tax-btn').addEventListener('click', () => goToStage('tax'));
   document.getElementById('tax-detail-btn').addEventListener('click', () => openTaxDetail(taxDetailState.scenario, taxDetailState.block));
+  document.getElementById('taxdetail-1040-btn').addEventListener('click', () => openTaxStep('1040'));
   document.getElementById('tax-1040-btn').addEventListener('click', () => {
     if (currentView === 'tax' && taxStepView) taxStepView.setView(taxStepView.view === '1040' ? 'plan' : '1040');
     else openTaxStep('1040');
@@ -1999,34 +2019,35 @@ const FORM_SECTIONS = [
     id:'income', title:'Income',
     icon:'<svg width="16" height="16" viewBox="0 0 16 16" fill="white"><path d="M4 10.781c.148 1.667 1.513 2.85 3.591 3.003V15h1.043v-1.216c2.27-.179 3.678-1.438 3.678-3.3 0-1.59-.947-2.51-2.956-3.028l-.722-.187V3.467c1.122.11 1.879.714 2.07 1.616h1.47c-.166-1.6-1.54-2.748-3.54-2.875V1H7.591v1.233c-1.939.23-3.27 1.472-3.27 3.156 0 1.454.966 2.483 2.661 2.917l.61.162v4.031c-1.149-.17-1.94-.8-2.131-1.718H4zm3.391-3.836c-1.043-.263-1.6-.825-1.6-1.616 0-.944.704-1.641 1.8-1.828v3.495l-.2-.051zm1.591 1.872c1.287.323 1.852.859 1.852 1.769 0 1.097-.826 1.828-2.2 1.939V8.73l.348.086z"/></svg>',
     fields:[
-      {id:'income_header_prior',label:'Prior Tax Year',type:'sectionheader'},
-      {id:'w2_income',label:'W-2 / salary income',type:'currency',placeholder:'0',half:true},
-      {id:'business_income',label:'Business / self-employment income',type:'currency',placeholder:'0',half:true},
-      {id:'st_cap_gains',label:'Short-term capital gains',type:'currency',placeholder:'0',half:true},
-      {id:'lt_cap_gains',label:'Long-term capital gains',type:'currency',placeholder:'0',half:true},
-      {id:'interest_income',label:'Interest income',type:'currency',placeholder:'0',half:true},
-      {id:'qualified_dividends',label:'Qualified dividends',type:'currency',placeholder:'0',half:true},
-      {id:'nonqualified_dividends',label:'Non-qualified dividends',type:'currency',placeholder:'0',half:true},
-      {id:'other_income',label:'Other income — rental, royalties, etc.',type:'currency',placeholder:'0',half:true},
-      {id:'total_income_display',label:'Total income (prior year — calculated)',type:'calc',placeholder:''},
-      {id:'federal_tax_liability',label:'Federal tax liability',type:'currency',placeholder:'0',half:true},
-      {id:'state_tax_liability',label:'State tax liability',type:'currency',placeholder:'0',half:true},
-      {id:'effective_tax_rate_display',label:'Effective tax rate (prior year — calculated)',type:'calc',placeholder:''},
+      {id:'income_header_prior',label:'{PY} (Prior Tax Year)',type:'sectionheader'},
+      {id:'w2_income',label:'W-2 / salary income',sumLabel:'W-2 / salary income ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'business_income',label:'Business / self-employment income',sumLabel:'Business / self-employment income ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'st_cap_gains',label:'Short-term capital gains',sumLabel:'Short-term capital gains ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'lt_cap_gains',label:'Long-term capital gains',sumLabel:'Long-term capital gains ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'interest_income',label:'Interest income',sumLabel:'Interest income ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'qualified_dividends',label:'Qualified dividends',sumLabel:'Qualified dividends ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'nonqualified_dividends',label:'Non-qualified dividends',sumLabel:'Non-qualified dividends ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'other_income',label:'Other income — rental, royalties, etc.',sumLabel:'Other income — rental, royalties, etc. ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'total_income_display',label:'Total income ({PY} — calculated)',type:'calc',placeholder:''},
+      {id:'federal_tax_liability',label:'Federal tax liability',sumLabel:'Federal tax liability ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'state_tax_liability',label:'State tax liability',sumLabel:'State tax liability ({PY})',type:'currency',placeholder:'0',half:true},
+      {id:'effective_tax_rate_display',label:'Effective tax rate ({PY} — calculated)',type:'calc',placeholder:''},
       {id:'ideal_tax_slider',label:'Ideally, how much tax would you like to have paid?',type:'taxslider',placeholder:''},
-      {id:'income_header_current',label:'Current Tax Year',type:'sectionheader'},
+      {id:'income_header_current',label:'{CY} (Current Tax Year)',type:'sectionheader'},
+      {id:'copy_prior_income',label:'Copy {PY} income to {CY}',type:'copyprior'},
       // Same questions as the prior year (v1.17.0); the tax plan for new clients uses these.
-      {id:'cy_w2_income',label:'W-2 / salary income',sumLabel:'W-2 / salary income (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_business_income',label:'Business / self-employment income',sumLabel:'Business / self-employment income (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_st_cap_gains',label:'Short-term capital gains',sumLabel:'Short-term capital gains (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_lt_cap_gains',label:'Long-term capital gains',sumLabel:'Long-term capital gains (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_interest_income',label:'Interest income',sumLabel:'Interest income (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_qualified_dividends',label:'Qualified dividends',sumLabel:'Qualified dividends (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_nonqualified_dividends',label:'Non-qualified dividends',sumLabel:'Non-qualified dividends (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_other_income',label:'Other income — rental, royalties, etc.',sumLabel:'Other income — rental, royalties, etc. (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_total_income_display',label:'Total income (current year — calculated)',sumLabel:'Total income (current year)',type:'calc',placeholder:''},
-      {id:'cy_federal_tax_liability',label:'Federal tax liability (estimated)',sumLabel:'Federal tax liability (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_state_tax_liability',label:'State tax liability (estimated)',sumLabel:'State tax liability (current year)',type:'currency',placeholder:'0',half:true},
-      {id:'cy_effective_tax_rate_display',label:'Effective tax rate (current year — calculated)',sumLabel:'Effective tax rate (current year)',type:'calc',placeholder:''},
+      {id:'cy_w2_income',label:'W-2 / salary income',sumLabel:'W-2 / salary income ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_business_income',label:'Business / self-employment income',sumLabel:'Business / self-employment income ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_st_cap_gains',label:'Short-term capital gains',sumLabel:'Short-term capital gains ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_lt_cap_gains',label:'Long-term capital gains',sumLabel:'Long-term capital gains ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_interest_income',label:'Interest income',sumLabel:'Interest income ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_qualified_dividends',label:'Qualified dividends',sumLabel:'Qualified dividends ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_nonqualified_dividends',label:'Non-qualified dividends',sumLabel:'Non-qualified dividends ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_other_income',label:'Other income — rental, royalties, etc.',sumLabel:'Other income — rental, royalties, etc. ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_total_income_display',label:'Total income ({CY} — calculated)',sumLabel:'Total income ({CY})',type:'calc',placeholder:''},
+      {id:'cy_federal_tax_liability',label:'Federal tax liability (estimated)',sumLabel:'Federal tax liability ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_state_tax_liability',label:'State tax liability (estimated)',sumLabel:'State tax liability ({CY})',type:'currency',placeholder:'0',half:true},
+      {id:'cy_effective_tax_rate_display',label:'Effective tax rate ({CY} — calculated)',sumLabel:'Effective tax rate ({CY})',type:'calc',placeholder:''},
       {id:'projected_income',label:'Projected total income',type:'currency',placeholder:'0',legacy:true}, // shown only where answered before v1.17.0
       {id:'income_notes',label:'Any notable changes to your income this year?',type:'textarea',placeholder:'e.g. expecting a large bonus, selling a property, receiving an inheritance...'},
     ]
@@ -2237,7 +2258,7 @@ async function openIntakeById(clientId, clientName, opts) {
 }
 
 // Pre-compute total top-level question count across all sections (once, after FORM_SECTIONS defined)
-const SPECIAL_TYPES = ['sectionheader','calc','taxslider','coverageanalysis','multibizblock','bizlargestheader','advisorcheck','disabilitynotes','nwviewtoggle','nwsheet','nwalloc','nwdebt'];
+const SPECIAL_TYPES = ['sectionheader','copyprior','calc','taxslider','coverageanalysis','multibizblock','bizlargestheader','advisorcheck','disabilitynotes','nwviewtoggle','nwsheet','nwalloc','nwdebt'];
 // Net worth section has two input formats; fields tagged nwView only show in their view
 // Spreadsheet View is the default. Clients who answered Simplified View questions before the
 // toggle existed (no nw_view saved, no statement) stay on Simplified so their answers stay visible.
@@ -2381,7 +2402,35 @@ function renderCFSection() {
   nav.appendChild(f2);
 }
 
+// Income years: the client's current tax year is the year the client was created (this year for a new
+// one), so labels update on their own each year and an existing record keeps the years it was entered for.
+function incomeYears() {
+  const created = clientCreatedAt.get(String(currentClientId || pClientId));
+  const cy = new Date(Number.isFinite(created) ? created : Date.now()).getFullYear();
+  return {cy, py: cy - 1};
+}
+const withYears = t => { const y = incomeYears(); return String(t || '').replace(/\{CY\}/g, y.cy).replace(/\{PY\}/g, y.py); };
+const fieldLabel = f => withYears(f.sumLabel || f.label);
+// Current-year income questions mirror the prior year's (cy_ prefix).
+const CY_COPY_FIELDS = ['w2_income','business_income','st_cap_gains','lt_cap_gains','interest_income','qualified_dividends','nonqualified_dividends','other_income','federal_tax_liability','state_tax_liability'];
+function copyPriorIncome() {
+  const fd = currentFormData || {};
+  const has = CY_COPY_FIELDS.some(k => String(fd['cy_'+k] || '').trim() !== '');
+  if (has && !confirm('Replace the ' + incomeYears().cy + ' income already entered with the ' + incomeYears().py + ' figures?')) return;
+  CY_COPY_FIELDS.forEach(k => {
+    const v = fd[k] === undefined || fd[k] === null ? '' : String(fd[k]);
+    const el = document.getElementById('cf-cy_'+k);
+    if (el) el.value = v;
+    saveField('cy_'+k, v);
+  });
+  if (typeof formatAllMoneyInputs === 'function') formatAllMoneyInputs(document.getElementById('cf-form-body'));
+  updateCalcFields();
+  toast(incomeYears().py + ' income copied to ' + incomeYears().cy + '. Adjust anything that changed.');
+}
+
 function renderField(f, qNum) {
+  if (/\{(CY|PY)\}/.test(f.label || '')) f = {...f, label: withYears(f.label)};
+  if (f.type==='copyprior') return `<div style="margin:-.25rem 0 .75rem;"><button type="button" class="btn btn-sm" onclick="copyPriorIncome()">${esc(f.label)}</button></div>`;
   const req = f.required ? '<span class="req">*</span>' : '';
   const qNumHtml = qNum ? `<span class="field-qnum">${qNum}.</span>` : '';
   let inner = '';
@@ -3810,7 +3859,7 @@ function buildResponsesHTML(fd) {
     html+=`<div class="response-section-title">${sec.title}</div>`;
     relevant.forEach(f=>{
       if(f.type==='nwsheet'||NWS_CALC_TYPES.includes(f.type)){html+=nwsSummaryBlockWithTitle(f,fd);return;}
-      html+=`<div class="response-row"><span class="response-label">${esc(f.sumLabel||f.label)}</span><span class="response-value">${esc(fmt(displayAnswer(f,fd[f.id])))}</span></div>`;
+      html+=`<div class="response-row"><span class="response-label">${esc(fieldLabel(f))}</span><span class="response-value">${esc(fmt(displayAnswer(f,fd[f.id])))}</span></div>`;
       if(f.follow)f.follow.forEach(ff=>{if(fd[ff.id])html+=`<div class="response-row"><span class="response-label" style="padding-left:12px;color:var(--text-light);">↳ ${esc(ff.label)}</span><span class="response-value">${esc(fmt(displayAnswer(ff,fd[ff.id])))}</span></div>`;});
     });
   });
@@ -3854,13 +3903,13 @@ Name: ${fd.fname||''} ${fd.lname||''} | Age: ${fd.age||'N/A'} | State: ${fd.stat
 Dependents: ${yn(fd.children)}${fd.children_ages?' (ages '+fd.children_ages+')':''}
 Employment: ${yn(fd.employment)}${fd.employer_name?' | Employer: '+fd.employer_name:''}${fd.job_title?' | Title: '+fd.job_title:''}
 
-INCOME (prior year)
+INCOME (${incomeYears().py}, prior tax year)
 W-2/salary: ${cur(fd.w2_income)} | Business income: ${cur(fd.business_income)} | ST capital gains: ${cur(fd.st_cap_gains)} | LT capital gains: ${cur(fd.lt_cap_gains)}
 Interest: ${cur(fd.interest_income)} | Qualified dividends: ${cur(fd.qualified_dividends)} | Non-qualified dividends: ${cur(fd.nonqualified_dividends)} | Other income: ${cur(fd.other_income)} | TOTAL: ${cur(fd.total_income_display)}
 Federal tax liability: ${cur(fd.federal_tax_liability)} | State tax liability: ${cur(fd.state_tax_liability)} | Effective tax rate: ${pct(fd.effective_tax_rate_display)}
 Ideal tax paid: ${fd.tax_planning_rating ? '$'+Number(fd.ideal_tax_amount||0).toLocaleString()+' ('+(fd.ideal_tax_slider||0)+'% of current) | Tax planning focus rating: '+fd.tax_planning_rating+'/5 (5 = highly focused on reducing tax)' : 'N/A'}
 
-INCOME (current year)
+INCOME (${incomeYears().cy}, current tax year)
 W-2/salary: ${cur(fd.cy_w2_income)} | Business income: ${cur(fd.cy_business_income)} | ST capital gains: ${cur(fd.cy_st_cap_gains)} | LT capital gains: ${cur(fd.cy_lt_cap_gains)}
 Interest: ${cur(fd.cy_interest_income)} | Qualified dividends: ${cur(fd.cy_qualified_dividends)} | Non-qualified dividends: ${cur(fd.cy_nonqualified_dividends)} | Other income: ${cur(fd.cy_other_income)} | TOTAL: ${cur(fd.cy_total_income_display)}
 Estimated federal tax liability: ${cur(fd.cy_federal_tax_liability)} | Estimated state tax liability: ${cur(fd.cy_state_tax_liability)} | Effective tax rate: ${pct(fd.cy_effective_tax_rate_display)}${fd.projected_income ? `
@@ -5137,7 +5186,7 @@ function buildPDFResponsesHTML(fd) {
     html+=`<div style="margin-bottom:.75rem;"><div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#aaa;font-family:'DM Sans',sans-serif;margin-bottom:.35rem;">${sec.title}</div>`;
     relevant.forEach(f=>{
       if(f.type==='nwsheet'||NWS_CALC_TYPES.includes(f.type)){html+=nwsSummaryBlockWithTitle(f,fd);return;}
-      html+=`<div style="display:flex;gap:12px;font-size:12px;font-family:'DM Sans',sans-serif;margin-bottom:.2rem;"><span style="color:#888;min-width:175px;flex-shrink:0;">${esc(f.sumLabel||f.label)}</span><span style="color:#1a1a18;">${esc(fmt(displayAnswer(f,fd[f.id])))}</span></div>`;
+      html+=`<div style="display:flex;gap:12px;font-size:12px;font-family:'DM Sans',sans-serif;margin-bottom:.2rem;"><span style="color:#888;min-width:175px;flex-shrink:0;">${esc(fieldLabel(f))}</span><span style="color:#1a1a18;">${esc(fmt(displayAnswer(f,fd[f.id])))}</span></div>`;
       if(f.follow)f.follow.forEach(ff=>{if(fd[ff.id])html+=`<div style="display:flex;gap:12px;font-size:12px;font-family:'DM Sans',sans-serif;margin-bottom:.2rem;padding-left:12px;"><span style="color:#aaa;min-width:163px;flex-shrink:0;">↳ ${esc(ff.label)}</span><span style="color:#1a1a18;">${esc(fmt(displayAnswer(ff,fd[ff.id])))}</span></div>`;});
     });
     html+='</div>';
@@ -5304,7 +5353,7 @@ async function sendEmail() {
           rows += '<tr><td style="'+lab+'">Financial statement</td><td>Assets '+fmtUSD(t.value)+' · Debt '+fmtUSD(t.debt)+' · Net worth '+fmtUSD(t.equity)+'</td></tr>';
           return;
         }
-        rows += '<tr><td style="'+lab+'">'+escPlain(f.sumLabel||f.label)+'</td><td>'+escPlain(fmtVal(displayAnswer(f,fd[f.id])))+'</td></tr>';
+        rows += '<tr><td style="'+lab+'">'+escPlain(fieldLabel(f))+'</td><td>'+escPlain(fmtVal(displayAnswer(f,fd[f.id])))+'</td></tr>';
         if (f.follow) f.follow.forEach(ff => {
           if (fd[ff.id]) rows += '<tr><td style="'+lab+'padding-left:12px;color:#aaa;">↳ '+escPlain(ff.label)+'</td><td>'+escPlain(fmtVal(displayAnswer(ff,fd[ff.id])))+'</td></tr>';
         });
