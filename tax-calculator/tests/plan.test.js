@@ -1,6 +1,6 @@
 // The combined tax plan (src/site/plan.js): strategies computed together.
 import { suite } from './harness.js';
-import { analyze, planFor, withAutoDb, foundationResult, taxSummary, recaptureRepaid, leapAhead, leapFacts, recaptureTax, detailSel, taxYearOf, intakeToModel , AML, form1040Drafts, form1040Document } from '../src/site/tax-step.js';
+import { analyze, planFor, withAutoDb, foundationResult, taxSummary, recaptureRepaid, leapAhead, leapFacts, recaptureTax, detailSel, taxYearOf, intakeToModel , AML, form1040Drafts, form1040Document, form1040EmailDocument } from '../src/site/tax-step.js';
 import { form1040Lines } from '../src/site/form1040.js';
 import { computePlan, normalize, planSteps, attribution, prune, marginal, scenarioFor, ADV_ORDER } from '../src/site/plan.js';
 
@@ -230,7 +230,9 @@ suite('Form 1040 drafts reconcile with the calculation', (t) => {
   t.ok(/No planning/.test(D.drafts[2].html) && /With plan/.test(D.drafts[2].html) && /Change/.test(D.drafts[2].html), 'side-by-side has both columns and the change');
   t.ok(/DRAFT — FOR ILLUSTRATION ONLY/.test(D.drafts[1].html) && /DO NOT FILE/.test(D.drafts[1].html), 'marked as a draft not to be filed');
   const bytes = (x) => encodeURIComponent(x).replace(/%[0-9A-F]{2}/g, '_').length;
-  t.ok(bytes(form1040Document(D, ['none', 'plan', 'compare'])) < 45000 || D.drafts.every((d) => bytes(form1040Document(D, [d.id])) < 45000), 'fits the email size limit (one or two emails)');
+  const em = form1040EmailDocument(D, ['none', 'plan', 'compare']);
+  t.ok(!/<style|display:grid|class=/.test(em) && /DO NOT FILE/.test(em), 'email version: inline styles only, still marked as a draft');
+  t.ok(bytes(em) < 45000 || D.drafts.every((d) => bytes(form1040EmailDocument(D, [d.id])) < 45000), 'fits the email size limit (one or two emails)');
 });
 
 suite('Line items: one list for Scenario options and detail pages', (t) => {

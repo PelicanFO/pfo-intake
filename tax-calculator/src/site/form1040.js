@@ -114,17 +114,31 @@ export const FORM1040_CSS = `
 
 // ------------------------------------------------------------------ rendering (one draft, or side by side)
 // A row: [line, description, F => value, { t: total row, skip: hide when every column is 0 }].
-const v0 = (x) => Math.abs(r0(x)) > 0;
+const v0 = (x) => x !== null && Math.abs(r0(x)) > 0;
+// Email version: one lean table (email clients drop <style> blocks and CSS grid; the email service caps
+// the size, so cells use attributes and the table's own font rather than per-cell styles).
+const E = { sec: 'background:#eee;border-top:2px solid #111;font-weight:bold;font-size:13px;' };
+
 const byLabel = (Fs, pick) => [...new Set(Fs.flatMap((F) => pick(F).map((x) => x.label)))]
   .map((label) => ({ label, get: (F) => pick(F).filter((x) => x.label === label).reduce((t, x) => t + x.amount, 0) }));
 
-function rowsHTML(Fs, rows) {
+function rowsHTML(Fs, rows, email = false) {
   const two = Fs.length > 1;
+  if (email) {
+    return rows.filter(Boolean).map(([n, d, get, o = {}]) => {
+      const vals = get === null ? Fs.map(() => null) : Fs.map(get);
+      if (o.skip && vals.every((x) => !v0(x))) return '';
+      const B = (x) => (o.t ? `<b>${x}</b>` : x);
+      const diff = two && vals[0] !== null && vals[1] !== null ? r0(vals[1]) - r0(vals[0]) : null;
+      const chg = diff ? `<font color="${diff < 0 ? '#1a7a3c' : '#b80008'}">${diff > 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('en-US')}</font>` : '';
+      return `<tr><td align="right"><b>${esc(n)}</b></td><td>${B(d)}</td>${vals.map((x) => `<td align="right">${x === null ? '' : B(fmt(x))}</td>`).join('')}${two ? `<td align="right">${chg}</td>` : ''}</tr>`;
+    }).join('');
+  }
   return rows.filter(Boolean).map(([n, d, get, o = {}]) => {
     const vals = get === null ? Fs.map(() => null) : Fs.map(get);
     if (o.skip && vals.every((x) => x === null || !v0(x))) return '';
     const cells = vals.map((x) => `<td class="v">${x === null ? '' : fmt(x)}</td>`).join('');
-    const diff = two && vals[0] !== null ? r0(vals[1]) - r0(vals[0]) : null;
+    const diff = two && vals[0] !== null && vals[1] !== null ? r0(vals[1]) - r0(vals[0]) : null;
     const chg = two ? `<td class="v c${diff < 0 ? ' dn' : diff > 0 ? ' up' : ''}">${diff ? (diff > 0 ? '+' : '−') + Math.abs(diff).toLocaleString('en-US') : ''}</td>` : '';
     return `<tr class="${o.t ? 't' : ''}"><td class="n">${esc(n)}</td><td class="d">${d}</td>${cells}${chg}</tr>`;
   }).join('');
@@ -134,17 +148,20 @@ function rowsHTML(Fs, rows) {
  * The HTML for a draft (one result) or a side-by-side comparison (two results: no planning, plan).
  * info: { name, spouse, filingStatus, year, stateName, scenario, basis, columns: [label, label] }
  */
-export function form1040HTML(resIn, info) {
+export function form1040HTML(resIn, info, { email = false } = {}) {
   const list = Array.isArray(resIn) ? resIn : [resIn];
   const Fs = list.map(form1040Lines);
   const two = Fs.length > 1;
   const L = (k) => (F) => F.lines[k];
-  const S = (sch, k) => (F) => (F.schedules[sch] ? F.schedules[sch][k] || 0 : 0);
+  const S = (sch, k) => (F) => (F.schedules[sch] ? F.schedules[sch][k] || 0 : null);
   const draft = 'DRAFT — FOR ILLUSTRATION ONLY. NOT A TAX RETURN. DO NOT FILE OR USE FOR ANY TAX PURPOSE.';
   const fsBox = Object.entries(FS).map(([k, v]) => `<span>${k === info.filingStatus ? '☒' : '☐'} ${esc(v)}</span>`).join('');
   const head = two ? `<tr class="h"><td></td><td></td>${(info.columns || ['No planning', 'With plan']).map((c) => `<td class="v">${esc(c)}</td>`).join('')}<td class="v c">Change</td></tr>` : '';
-  const table = (rows) => `<table>${head}${rowsHTML(Fs, rows)}</table>`;
-  const sec = (label, rows) => `<div class="fsec"><div class="fsl">${label}</div>${table(rows)}</div>`;
+  const cols = 2 + Fs.length + (two ? 1 : 0);
+  const eHead = two ? `<tr><td></td><td></td>${[...(info.columns || ['No planning', 'With plan']), 'Change'].map((c) => `<td align="right"><b>${esc(c)}</b></td>`).join('')}</tr>` : '';
+  const table = (rows) => (email ? `${eHead}${rowsHTML(Fs, rows, true)}` : `<table>${head}${rowsHTML(Fs, rows)}</table>`);
+  const sec = (label, rows) => (email ? `<tr><td colspan="${cols}" style="${E.sec}">${label}</td></tr>${table(rows)}` : `<div class="fsec"><div class="fsl">${label}</div>${table(rows)}</div>`);
+  const schedHead = (t) => (email ? `<tr><td colspan="${cols}" style="${E.sec}">${t}</td></tr>` : `<div class="fsched">${t}</div>`);
   const income = [
     ['1a', 'Total amount from Form(s) W-2, box 1', L('1a')],
     ['1z', 'Add lines 1a through 1h', L('1z'), { t: true }],
@@ -182,7 +199,7 @@ export function form1040HTML(resIn, info) {
   const sched = [];
   const losses = byLabel(Fs, (F) => F.schedules.s1.losses);
   const adj = byLabel(Fs, (F) => F.schedules.s1.adj);
-  if (any(S('s1', '10')) || any(S('s1', '26')) || losses.length) sched.push(`<div class="fsched">Schedule 1 — Additional Income and Adjustments to Income</div>${table([
+  if (any(S('s1', '10')) || any(S('s1', '26')) || losses.length) sched.push(`${schedHead(`Schedule 1 — Additional Income and Adjustments to Income`)}${table([
     ['3', 'Business income or (loss). Attach Schedule C', S('s1', '3'), { skip: true }],
     ['5', 'Rental real estate, royalties, partnerships, S corporations (Schedule E)', S('s1', '5')],
     ['', '<small>S corporation / partnership income (K-1)</small>', S('s1', 'k1'), { skip: true }],
@@ -193,7 +210,7 @@ export function form1040HTML(resIn, info) {
     ...adj.map((x) => ['24z', `Other adjustments: ${esc(x.label || 'deduction')}`, x.get]),
     ['26', 'Adjustments to income. Add lines 11 through 25', S('s1', '26'), { t: true }],
   ])}`);
-  if (any(S('s2', '3')) || any(S('s2', '21'))) sched.push(`<div class="fsched">Schedule 2 — Additional Taxes</div>${table([
+  if (any(S('s2', '3')) || any(S('s2', '21'))) sched.push(`${schedHead(`Schedule 2 — Additional Taxes`)}${table([
     ['2', 'Alternative minimum tax (Form 6251)', S('s2', '2'), { skip: true }],
     ['3', 'Add lines 1z and 2', S('s2', '3'), { t: true }],
     ['4', 'Self-employment tax (Schedule SE)', S('s2', '4'), { skip: true }],
@@ -201,18 +218,18 @@ export function form1040HTML(resIn, info) {
     ['12', 'Net investment income tax (Form 8960)', S('s2', '12'), { skip: true }],
     ['21', 'Total other taxes', S('s2', '21'), { t: true }],
   ])}`);
-  if (any(S('s3', '8'))) sched.push(`<div class="fsched">Schedule 3 — Additional Credits and Payments</div>${table([
+  if (any(S('s3', '8'))) sched.push(`${schedHead(`Schedule 3 — Additional Credits and Payments`)}${table([
     ['6a', 'General business and other credits', S('s3', '6a')], ['8', 'Total nonrefundable credits', S('s3', '8'), { t: true }]])}`);
-  if (Fs.some((F) => F.schedules.a)) sched.push(`<div class="fsched">Schedule A — Itemized Deductions${two ? ' <small>(blank where the standard deduction is taken)</small>' : ''}</div>${table([
+  if (Fs.some((F) => F.schedules.a)) sched.push(`${schedHead(`Schedule A — Itemized Deductions${two ? ' <small>(blank where the standard deduction is taken)</small>' : ''}`)}${table([
     ['5e', 'State and local taxes (limited)', S('a', '5e')],
     ['7', 'Total taxes you paid', S('a', '7')],
     ['12', 'Gifts by other than cash or check <small>(after AGI limits and the 0.5% floor)</small>', S('a', '12'), { skip: true }],
     ['', '<small>Charitable carryforward to future years</small>', S('a', 'carry'), { skip: true }],
     ['16', 'Other itemized deductions', S('a', '16'), { skip: true }],
-    ['', '<small>Limitation on itemized deductions (37% bracket)</small>', (F) => -S('a', 'limit')(F), { skip: true }],
+    ['', '<small>Limitation on itemized deductions (37% bracket)</small>', (F) => { const v = S('a', 'limit')(F); return v === null ? null : -v; }, { skip: true }],
     ['17', 'Total itemized deductions', S('a', '17'), { t: true }],
   ])}`);
-  if (any(S('d', '7')) || any(S('d', '15')) || any(S('d', '12'))) sched.push(`<div class="fsched">Schedule D — Capital Gains and Losses</div>${table([
+  if (any(S('d', '7')) || any(S('d', '15')) || any(S('d', '12'))) sched.push(`${schedHead(`Schedule D — Capital Gains and Losses`)}${table([
     ['7', 'Net short-term capital gain or (loss)', S('d', '7')],
     ['8b', 'Long-term capital gains', S('d', 'ltcg'), { skip: true }],
     ['12', 'Long-term losses (K-1 and other)', S('d', '12'), { skip: true }],
@@ -221,13 +238,20 @@ export function form1040HTML(resIn, info) {
     ['21', 'Loss allowed this year (limited to $3,000)', S('d', '21'), { skip: true }],
     ['', '<small>Capital loss carryover to future years</small>', S('d', 'carry'), { skip: true }],
   ])}`);
-  if (any((F) => F.schedules.s1a)) sched.push(`<div class="fsched">Schedule 1-A — Additional Deductions</div>${table([['', 'Enhanced deduction for seniors (age 65+)', (F) => F.schedules.s1a, { t: true }]])}`);
-  if (any(S('qbi', '15'))) sched.push(`<div class="fsched">Form 8995 / 8995-A — Qualified Business Income Deduction</div>${table([['15', 'Qualified business income deduction', S('qbi', '15'), { t: true }]])}`);
-  if (any(S('se', '12'))) sched.push(`<div class="fsched">Schedule SE — Self-Employment Tax</div>${table([
+  if (any((F) => F.schedules.s1a)) sched.push(`${schedHead(`Schedule 1-A — Additional Deductions`)}${table([['', 'Enhanced deduction for seniors (age 65+)', (F) => F.schedules.s1a, { t: true }]])}`);
+  if (any(S('qbi', '15'))) sched.push(`${schedHead(`Form 8995 / 8995-A — Qualified Business Income Deduction`)}${table([['15', 'Qualified business income deduction', S('qbi', '15'), { t: true }]])}`);
+  if (any(S('se', '12'))) sched.push(`${schedHead(`Schedule SE — Self-Employment Tax`)}${table([
     ['6', 'Net earnings from self-employment', S('se', '6')], ['12', 'Self-employment tax', S('se', '12'), { t: true }], ['13', 'Deduction for one-half of self-employment tax', S('se', '13')]])}`);
-  if (info.stateName) sched.push(`<div class="fsched">${esc(info.stateName)} — State Return (summary)</div>${table([
+  if (info.stateName) sched.push(`${schedHead(`${esc(info.stateName)} — State Return (summary)`)}${table([
     ['', 'State taxable income', (F) => (F.state ? F.state.taxable || 0 : 0)], ['', 'State income tax', (F) => (F.state ? F.state.tax || 0 : 0), { t: true }]])}`);
 
+  if (email) {
+    return `<table cellpadding="3" cellspacing="0" style="width:100%;max-width:${two ? 820 : 680}px;border:1px solid #111;border-collapse:collapse;margin:0 auto 24px;background:#fff;font:12px Arial,sans-serif;color:#111;">
+      <tr><td colspan="${cols}" style="background:#b80008;color:#fff;font:bold 12px Arial,sans-serif;text-align:center;padding:7px;">${draft}</td></tr>
+      <tr><td colspan="${cols}" style="padding:8px;font:12px Arial,sans-serif;color:#111;border-bottom:2px solid #111;"><b style="font-size:20px;">Form 1040 · ${esc(info.year)}</b> &nbsp;U.S. Individual Income Tax Return<br>${esc(info.scenario)}${info.basis ? ` · ${esc(info.basis)}` : ''}<br>${esc(info.name || '')} · ${esc(FS[info.filingStatus] || '')} · SSN XXX-XX-XXXX</td></tr>
+      ${sec('Income', income)}${sec('Deductions', deductions)}${sec('Tax and Credits', tax)}${sched.join('')}
+      <tr><td colspan="${cols}" style="padding:7px;font:10px Arial,sans-serif;color:#333;border-top:1px solid #111;">${draft}</td></tr></table>`;
+  }
   return `<div class="f1040${two ? ' f2' : ''}"><div class="fw"><span>DRAFT</span></div><div class="fb">
     <div class="fdraft">${draft}</div>
     <div class="fhead"><div class="fform">Form<b>1040</b>Department of the Treasury—Internal Revenue Service</div>

@@ -1477,7 +1477,11 @@ function unwindHTML({ acct, savings, recapture, contribution }) {
   const steps = [
     { label: 'Tax saved this year', v: savings + contribution },
     { label: 'Contribution & fees', v: -contribution },
-    { label: `Asset Management LLC account after ${T} years`, v: acct * Math.pow(1 + rate - dro, T) },
+    // The account grows at the return; the DRO servicing taken off it each year is the leverage's
+    // interest cost, shown on its own line.
+    { label: 'Asset Management LLC account', v: acct },
+    { label: `Growth on the account, ${T} years at ${pctOf(rate)}`, v: acct * (Math.pow(1 + rate, T) - 1) },
+    { label: `Interest expense (DRO servicing, ${pctOf(dro)} a year)`, v: -(acct * (Math.pow(1 + rate, T) - Math.pow(1 + rate - dro, T))) },
     { label: `Growth on the tax savings, ${T} years at ${pctOf(rate)}`, v: savings * (Math.pow(1 + rate, T) - 1) },
     { label: 'Recapture tax on unwinding', v: -recapture },
   ].filter((x) => Math.abs(x.v) > 0.5);
@@ -1586,11 +1590,12 @@ export function form1040Drafts(fdIn, clientName = '') {
   const info = { name, spouse: fd.spouse_name || '', filingStatus: a.model.profile.filingStatus, year: a.model.year, stateName: a.stateName,
     basis: a.taxYear.basis === 'prior' ? `based on ${a.taxYear.year} income` : '' };
   const none = a.comparison.blocks.base.scenarios.none;
-  const drafts = [{ id: 'none', label: 'No planning', html: form1040HTML(none, { ...info, scenario: 'Draft · no planning' }), lines: form1040Lines(none).lines }];
+  const draft = (id, label, res, i, extra = {}) => ({ id, label, ...extra, html: form1040HTML(res, { ...info, ...i }), email: form1040HTML(res, { ...info, ...i }, { email: true }) });
+  const drafts = [{ ...draft('none', 'No planning', none, { scenario: 'Draft · no planning' }), lines: form1040Lines(none).lines }];
   if (P.mode !== 'none' && P.plan.savings > 0.5) {
     const label = `With ${planNames(P.sel).join(' + ')}`;
-    drafts.push({ id: 'plan', label, html: form1040HTML(P.plan.res, { ...info, scenario: `Draft · ${label.toLowerCase()}` }), lines: form1040Lines(P.plan.res).lines });
-    drafts.push({ id: 'compare', label: 'Side by side', tab: 'Side by side', html: form1040HTML([none, P.plan.res], { ...info, scenario: `Draft · no planning vs. ${label.toLowerCase()}`, columns: ['No planning', 'With plan'] }) });
+    drafts.push({ ...draft('plan', label, P.plan.res, { scenario: `Draft · ${label.toLowerCase()}` }), lines: form1040Lines(P.plan.res).lines });
+    drafts.push(draft('compare', 'Side by side', [none, P.plan.res], { scenario: `Draft · no planning vs. ${label.toLowerCase()}`, columns: ['No planning', 'With plan'] }, { tab: 'Side by side' }));
   }
   return { client: name, year: a.model.year, drafts, css: FORM1040_CSS, hasPlan: drafts.length > 1, advisorEmail: String(fd.advisor_email || '').trim() };
 }
@@ -1600,6 +1605,12 @@ export function form1040Document(D, ids = ['none', 'plan'], title = '') {
   const list = D.drafts.filter((d) => ids.includes(d.id));
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>${esc(title || `Draft Form 1040 — ${D.client}`)}</title><style>${D.css}
 body{margin:16px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{body{margin:0}.f1040{page-break-after:always;break-after:page;margin:0 auto}}</style></head><body>${list.map((d) => d.html).join('')}</body></html>`;
+}
+
+/** The drafts as an email body: tables with inline styles only. */
+export function form1040EmailDocument(D, ids = ['none', 'plan']) {
+  const list = D.drafts.filter((d) => ids.includes(d.id));
+  return `<div style="background:#f7f4ef;padding:16px;">${list.map((d) => d.email).join('')}</div>`;
 }
 
 let draftTab = 'none', draftEmailOpen = false, draftEmailTo = null;
