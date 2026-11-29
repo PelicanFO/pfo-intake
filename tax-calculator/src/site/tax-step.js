@@ -1283,96 +1283,80 @@ function breakdownRows(ctx, plan, pv) {
 /**
  * @param handlers { select(scenarioId, block), save(taxInputs) }
  */
-export function renderTaxDetail(root, fdIn, { scenario: scenarioIn = null, block: blockIn = 'base' } = {}, handlers) {
+export function renderTaxDetail(root, fdIn, _from = {}, handlers) {
   const saved = { ...(fdIn.__tax || {}) };
   const effective = () => withAutoDb({ ...fdIn, __tax: saved });
-  // Which strategy is shown comes from the tax plan page; strategies are selected in the right-hand column.
+  // The page shows the plan as selected in the right-hand column (the same selection as the tax plan page).
   root.innerHTML = `<div class="tx-layout"><div class="txd-main"></div><aside class="tx-aside"><div class="txd-builder"></div><div class="txd-options"></div></aside></div>`;
   const mainEl = root.querySelector('.txd-main');
   const builderEl = root.querySelector('.txd-builder'), optionsEl = root.querySelector('.txd-options');
-  let cur, block, foundationOnly, extra, addScope = 'plan';
+  let addScope = 'plan';
 
   const draw = () => {
-    let scenario = scenarioIn;
-    block = blockIn;
     const fd = effective();
     const a = analyze(fd);
-    const { model, comparison: cmp } = a;
-    const { ctx, aug, pay } = contextFor(fd, a);
-    const blocks = blocksFor(model);
-    if (!blocks.includes(block)) block = 'base';
-    const extras = [aug, pay].filter((x) => x.applies);
-    extra = extras.find((x) => x.id === scenario) || null;
-    // scenario 'none' with block db is the owner's benefit plan on its own.
-    foundationOnly = !extra && scenario === 'none' && FOUNDATIONAL.includes(block);
-    if (!extra && !foundationOnly && !(scenario in ADV_OF && scenario !== 'none')) {
-      const best = strategyRows(cmp, block).find((r) => r.applies && ADV_OF[r.id]);
-      scenario = best ? best.id : 'film';
+    if (a.income <= 0) {
+      builderEl.innerHTML = '';
+      mainEl.innerHTML = '<section class="tx-card tx-empty"><h3>No income entered yet</h3><p>Add the client\'s income in the intake to build the tax plan.</p></section>';
+      return;
     }
-    if (extra) block = 'base';
-    cur = extra ? extra.id : scenario;
-    const sel = detailSel(cur, block);
+    const P = planFor(fd);
+    builderEl.innerHTML = builderHTML(P, suggestions(fd));
+    const { model, comparison: cmp } = a;
+    const { ctx, sel, plan, aug, pay } = P;
     addScope = sel.adv[0] || selKeys(sel)[0] || 'plan';
-    const plan = computePlan(ctx, sel);
+    if (P.mode === 'none') {
+      mainEl.innerHTML = `<section class="tx-card tx-empty"><h3>No strategies selected</h3><p>Select strategies in the right-hand column to see the details.</p></section>`;
+      return;
+    }
     const res = plan.res;
     const none = cmp.blocks.base.scenarios.none;
-    const pv = hasRoth(block) ? cmp.roth.pvRmdTax : 0;
+    const pv = sel.roth ? cmp.roth.pvRmdTax : 0;
     const before = none.rows.totalOutlay + pv;
     const savings = plan.savings;
+    const label = planNames(sel).join(' + ');
+    const warnings = (sel.adv.length ? res.warnings : []).map(simplifyWarning);
+    const extras = [aug, pay].filter((x) => x.applies && sel[x.id]);
 
-    const label = extra ? FOUNDATION[extra.id].label : foundationOnly ? FOUNDATION[block].label : block !== 'base' ? `${labelOfScenario(scenario)} + ${FOUNDATION[block].short}` : labelOfScenario(scenario);
-    const warnings = (extra ? [] : res.warnings).map(simplifyWarning);
+    // How it's calculated: the Augusta Rule / Family Payroll figures, then the plan's return.
+    const extraHow = extras.map((x) => `<h4>${esc(FOUNDATION[x.id].label)}</h4><table class="tx-how">${x.lines.map(([l, c, v]) => `<tr><th>${esc(l)}</th><td>${esc(c)}</td><td>${v < 0 ? '−' : ''}${money(Math.abs(v))}</td></tr>`).join('')}</table>
+      <p class="tx-foot">${esc(extraRequirements(x))}</p>`).join('');
+    const sizing = res.ledger.sections.filter((s) => /sizing/i.test(s.title))
+      .flatMap((s) => s.lines).filter((l) => l.amount !== null && l.label !== 'Defined benefit plan contribution' && l.label !== 'Roth conversion');
+    const sizingHTML = sizing.length ? `<table class="tx-how">${sizing.map((l) => `<tr><th>${esc(relabel(l.label))}</th><td>${esc(l.calc || '')}</td><td>${fmtLine(l)}</td></tr>`).join('')}</table>` : '';
+    const costs = res.costs.filter((c) => c.kind !== 'retirement' && Math.abs(c.amount) >= 0.5)
+      .map((c) => `<tr><th>${esc(relabel(c.label))}</th><td>${esc(c.calc || '')}</td><td>${money(c.amount)}</td></tr>`).join('');
+    const itemLines = plan.items.map((d) => `<tr><th>${esc(d.label || ITEM_KIND_LABEL[d.kind])}</th><td>${esc(ITEM_KIND_LABEL[d.kind].toLowerCase())}</td><td>${d.kind === 'cost' ? '−' : ''}${money(d.amount)}</td></tr>`).join('');
+    const how = `${extraHow}
+      ${sizingHTML ? `<h4>Sizing</h4>${sizingHTML}` : ''}
+      ${costs ? `<h4>Contribution</h4><table class="tx-how">${costs}</table>` : ''}
+      ${itemLines ? `<h4>Line items</h4><table class="tx-how">${itemLines}</table>` : ''}
+      <h4>Tax · ${esc(FILING_LABEL[model.profile.filingStatus].toLowerCase())}, ${model.year} rates</h4><table class="tx-how">${taxLines(res.return)}</table>
+      <details class="tx-full"><summary>Full calculation</summary>${fullLedger(res.ledger)}</details>`;
 
-    // How it's calculated.
-    let how;
-    if (extra) {
-      const itemLines = plan.items.map((d) => [d.label || ITEM_KIND_LABEL[d.kind], ITEM_KIND_LABEL[d.kind].toLowerCase(), d.kind === 'cost' ? -d.amount : d.amount]);
-      how = `<table class="tx-how">${[...extra.lines, ...itemLines].map(([l, c, v]) => `<tr><th>${esc(l)}</th><td>${esc(c)}</td><td>${v < 0 ? '−' : ''}${money(Math.abs(v))}</td></tr>`).join('')}
-        <tr class="total"><th>Estimated savings</th><td></td><td>${money(savings)}</td></tr></table>
-        <p class="tx-foot">${esc(extraRequirements(extra))}</p>`;
-    } else {
-      const sizing = res.ledger.sections.filter((s) => /sizing/i.test(s.title))
-        .flatMap((s) => s.lines).filter((l) => l.amount !== null && l.label !== 'Defined benefit plan contribution' && l.label !== 'Roth conversion');
-      const sizingHTML = sizing.length ? `<table class="tx-how">${sizing.map((l) => `<tr><th>${esc(relabel(l.label))}</th><td>${esc(l.calc || '')}</td><td>${fmtLine(l)}</td></tr>`).join('')}</table>` : '';
-      const costs = res.costs.filter((c) => c.kind !== 'retirement' && Math.abs(c.amount) >= 0.5)
-        .map((c) => `<tr><th>${esc(relabel(c.label))}</th><td>${esc(c.calc || '')}</td><td>${money(c.amount)}</td></tr>`).join('');
-      how = `${sizingHTML ? `<h4>Sizing</h4>${sizingHTML}` : ''}
-        ${costs ? `<h4>Contribution</h4><table class="tx-how">${costs}</table>` : ''}
-        <h4>Tax · ${esc(FILING_LABEL[model.profile.filingStatus].toLowerCase())}, ${model.year} rates</h4><table class="tx-how">${taxLines(res.return)}</table>
-        <details class="tx-full"><summary>Full calculation</summary>${fullLedger(res.ledger)}</details>`;
-    }
-
-    let growth;
-    if (extra) growth = extra.id === 'payroll' ? detailGrowthHTML('kids', a, {}, { payroll: true }, savings, pay) : growthHTML({ rows: {}, savings });
-    else if (foundationOnly && hasDb(block)) growth = detailGrowthHTML('db', a, fd, { db: true }, savings);
-    else growth = growthHTML({ ...res, savings }, { a, title: res.rows.investmentAccount > 0.5 ? 'LEAP growth over time' : '' });
-
-    const visual = !extra ? '' : extra.id === 'augusta'
-      ? `<div class="tx-xvis">${augustaVisual(extra)}<p class="tx-gsub">${extra.days} of 14 permitted days at ${money(extra.rate)} a day${extra.rateEstimated ? ` (estimated at 0.1% of the ${money(extra.homeValue)} home)` : ''}.</p></div>`
-      : `<div class="tx-xvis">${payrollVisual(extra)}</div>
+    const visual = (x) => x.id === 'augusta'
+      ? `<div class="tx-xvis">${augustaVisual(x)}<p class="tx-gsub">${x.days} of 14 permitted days at ${money(x.rate)} a day${x.rateEstimated ? ` (estimated at 0.1% of the ${money(x.homeValue)} home)` : ''}.</p></div>`
+      : `<div class="tx-xvis">${payrollVisual(x)}</div>
          <div class="tx-table-wrap"><table class="tx-compare"><thead><tr><th>Child</th><th>Wages</th><th>Payroll tax</th><th>Federal income tax</th></tr></thead><tbody>
-         ${extra.perChild.map((c, i) => `<tr><th scope="row">${c.age !== null ? `Age ${c.age}` : `Child ${i + 1}`}</th><td>${money(extra.wage)}</td><td>${money(c.fica * 2 + c.futa)}</td><td>${extra.wage <= extra.stdSingle ? '$0' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+         ${x.perChild.map((c, i) => `<tr><th scope="row">${c.age !== null ? `Age ${c.age}` : `Child ${i + 1}`}</th><td>${money(x.wage)}</td><td>${money(c.fica * 2 + c.futa)}</td><td>${x.wage <= x.stdSingle ? '$0' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
 
     mainEl.innerHTML = `
       <section class="tx-hero tx-hero-detail">
         <div><div class="tx-hero-label">${esc(label)}</div>
           <div class="tx-hero-value ${savings < 0 ? 'neg' : ''}">${savings < 0 ? '−' : ''}${money(Math.abs(savings)).replace('−', '')}</div>
-          <div class="tx-hero-sub">${hasRoth(block) ? 'estimated savings vs. not converting' : 'estimated tax savings'} · ${esc(a.taxYear.short)}</div></div>
+          <div class="tx-hero-sub">estimated tax savings · ${esc(a.taxYear.short)}</div></div>
         <div class="tx-hero-side"><div><span>Total tax liability</span><b>${money(before)} → ${money(plan.liability)}</b></div></div>
       </section>
       ${warnings.length ? `<ul class="tx-warnlist">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-      ${extra ? `<section class="tx-card"><h3>How it works</h3><p class="tx-gsub">${esc(CLIENT_BLURB[extra.id])}</p>${visual}</section>` : ''}
-      <section class="tx-card"><h3>Without vs. with ${esc(label)}</h3>
-        <div class="tx-viz tx-viz-detail">${beforeAfter(before, plan.liability, 'With strategy')}</div>
-        <div class="tx-table-wrap"><table class="tx-compare tx-breakdown"><thead><tr><th></th><th>No planning</th><th>${esc(label)}</th><th>Change</th></tr></thead>
+      ${extras.map((x) => `<section class="tx-card"><h3>How the ${esc(FOUNDATION[x.id].label)} works</h3><p class="tx-gsub">${esc(CLIENT_BLURB[x.id])}</p>${visual(x)}</section>`).join('')}
+      <section class="tx-card"><h3>Without vs. with the plan</h3>
+        <div class="tx-viz tx-viz-detail">${beforeAfter(before, plan.liability, 'With the plan')}</div>
+        <div class="tx-table-wrap"><table class="tx-compare tx-breakdown"><thead><tr><th></th><th>No planning</th><th>With the plan</th><th>Change</th></tr></thead>
         <tbody>${breakdownRows(ctx, plan, pv)}</tbody></table></div>
         <div class="tx-savings-line"><span>Estimated savings</span><b class="${savings < 0 ? 'down' : 'up'}">${money(savings)}</b></div>
       </section>
-      ${growth}
+      ${growthSectionHTML(P, fd)}
       <section class="tx-card"><h3>How it's calculated</h3>${how}</section>`;
-
-    const P = planFor(fd);
-    builderEl.innerHTML = a.income > 0 ? builderHTML(P, suggestions(fd)) : '';
   };
   const drawOptions = () => { const f = effective(); optionsEl.innerHTML = optionsHTML(intakeToModel(f), f.__tax || {}, f, { addScope }); };
   draw();
@@ -1384,7 +1368,12 @@ export function renderTaxDetail(root, fdIn, { scenario: scenarioIn = null, block
     if (side.change(e)) return;
     if (e.target.matches('[data-tx-aml]')) { setAml(e.target); draw(); }
   };
-  root.onclick = (e) => { side.click(e); }; // no return value: `return false` would cancel checkbox clicks
+  root.onclick = (e) => {
+    // no return value: `return false` would cancel checkbox clicks
+    const g = e.target.closest('[data-tx-gtab]');
+    if (g) { growthTab = g.dataset.txGtab; draw(); return; }
+    side.click(e);
+  };
 }
 
 // ------------------------------------------------------------------ growth over time
