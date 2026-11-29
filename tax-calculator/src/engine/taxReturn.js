@@ -350,7 +350,7 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
 
   return {
     agi, ordinaryAgi, prefIncome, taxableIncome, ordTI, prefTI, deduction, usedStandard, seniorDeduction, qbiDeduction,
-    regularTax, ordinaryTax: ord.tax, capitalGainsTax: cg.tax, amt, creditAllowed, niit, nii,
+    regularTax, ordinaryTax: ord.tax, capitalGainsTax: cg.tax, amt, creditAllowed, niit, nii, charitableDeduction: charitableAllowed, gifts, seTax, addlMedicare, halfSe,
     state, totals,
     carryforwards: { credit: creditCarry, nol: eblDisallowed, charitable: charitableCarry, capitalLoss: capLossCarry },
     ledger: ledger ? L : null,

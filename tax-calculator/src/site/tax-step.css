@@ -535,3 +535,13 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .tx-unwind-later b.down { color: var(--red-s); }
 .tx-unwind-k { font-weight: 600; color: var(--navy); }
 @media (max-width: 700px) { .tx-wf-row { grid-template-columns: minmax(0, 1fr) 90px; } .tx-wf-track { grid-column: 1 / 3; grid-row: 2; } }
+
+/* v1.17.0: grouped tax breakdown on detail pages, line-item editor, tax year */
+.tx-compare tr.grp th { padding: 12px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--navy); background: none; border-bottom: 1px solid var(--border); text-align: left; }
+.tx-items-group { margin-bottom: 10px; }
+.tx-items-group + .tx-items-group { padding-top: 10px; border-top: 1px solid var(--border); }
+.tx-items-title { font-size: 13px; font-weight: 600; color: var(--navy); margin-bottom: 6px; }
+.tx-item-row { grid-template-columns: 170px minmax(0, 1fr) 150px 22px; grid-template-areas: 'kind label amount del'; max-width: 760px; }
+@media (max-width: 640px) { .tx-item-row { grid-template-columns: 140px minmax(0, 1fr) 22px; grid-template-areas: 'label label del' 'kind amount amount'; } }
+.tx-item-row .tx-input select { border: 0; background: transparent; padding: 7px 8px; font: 13.5px 'DM Sans', sans-serif; color: var(--text); outline: none; }
+.tx-doc-year { font-weight: 600; color: var(--navy); }

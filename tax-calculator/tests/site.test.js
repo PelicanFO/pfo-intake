@@ -72,8 +72,8 @@ suite('Site: LEAP growth projection', (t) => {
 });
 
 suite('Site: foundational, advanced and combined strategy groups', (t) => {
-  t.equal(ADVANCED.join(','), 'film,charitable,solar,leap', 'advanced strategies');
-  t.equal(COMBINED.join(','), 'leapCharitable,solarCharitable', 'combined strategies');
+  t.equal(ADVANCED.join(','), 'film,charitable,leap', 'advanced strategies (Solar removed in v1.17.0)');
+  t.equal(COMBINED.join(','), '', 'no combined strategies listed on their own');
   const fd = { ...LA, age: '58', business_income: '1000000', nw_view: 'simple', nw_tax_deferred: '2000000', __tax: { dbContribution: 300000, rothConversion: 500000 } };
   const a = analyze(fd);
   const db = foundationResult(a.comparison, a.model, 'db');
@@ -82,8 +82,8 @@ suite('Site: foundational, advanced and combined strategy groups', (t) => {
   const film = a.comparison.blocks.db.scenarios.film.savings;
   t.ok(film > db.savings, 'Film combined with the DB plan saves more than the DB plan alone');
   const s = taxSummary(fd);
-  t.equal(s.strategies.map((r) => r.group).filter((g, i, xs) => xs.indexOf(g) === i).join(','), 'Foundational,Advanced,Dual Advanced', 'summary is grouped foundational → advanced → combined');
-  t.equal(s.strategies.filter((r) => r.group === 'Foundational').map((r) => r.label.replace(/ \(.*/, '')).join(','), 'Defined Benefit Plan', 'foundational rows: DB plan only (no Roth or DB + Roth on their own)');
+  t.equal(s.strategies.map((r) => r.group).filter((g, i, xs) => xs.indexOf(g) === i).join(','), 'Foundational,Advanced', 'summary is grouped foundational → advanced');
+  t.equal(s.strategies.filter((r) => r.group === 'Foundational').map((r) => r.label.replace(/ \(.*/, '')).join(','), 'Owner\'s Benefit Plan', 'foundational rows: owner\'s benefit plan only (no Roth or DB + Roth on their own)');
   t.ok(s.scenarios.length === 3 && s.scenarios.every((x) => /combined with/.test(x.label)), 'pairings listed (DB, Roth, DB + Roth)');
 });
 
@@ -105,7 +105,7 @@ suite('Site: DB plan is applied automatically', (t) => {
   const s = dbSuggestion(fd);
   const auto = withAutoDb(fd);
   t.ok(s && auto.__tax.dbContribution === s.amount && auto.__tax.dbAuto, `no amount entered: suggested ${s && s.amount} is used`);
-  t.ok(/^Defined Benefit Plan/.test(taxSummary(fd).strategies[0].label), 'summary includes the DB plan without anything entered');
+  t.ok(/^Owner's Benefit Plan/.test(taxSummary(fd).strategies[0].label), 'summary includes the DB plan without anything entered');
   t.equal(withAutoDb({ ...fd, __tax: { dbContribution: 0 } }).__tax.dbContribution, 0, 'an entered 0 turns it off');
   t.equal(withAutoDb({ ...fd, __tax: { dbContribution: 120000 } }).__tax.dbContribution, 120000, 'an entered amount wins');
   t.equal(withAutoDb({ ...LA, w2_income: '400000' }).__tax, undefined, 'no business income: nothing applied');
@@ -198,12 +198,12 @@ suite('Site: charitable limit is 50% of AGI', (t) => {
   t.equal(a.model.params.charitable.giftType, 'property50', 'gift type: 50% of AGI');
   t.close(a.comparison.blocks.base.scenarios.charitable.return.carryforwards.charitable, 0, 0.01, 'the whole gift is deductible this year');
   // An existing client (no saved selection) keeps the strategies picked under the 30% limit:
-  // at $800k of wages that is Film, although with the 50% limit Charitable & Solar would now be recommended.
+  // at $800k of wages that is Film (with Solar removed in v1.17.0, Film is also what new clients see).
   const fd = withAutoDb({ ...TX, w2_income: '800000' });
   const P = planFor(fd);
   const N = planFor({ ...fd, __tax: { ...fd.__tax, selectMode: true } });
   t.equal(P.sel.adv.join(','), 'film', 'existing client keeps Film');
-  t.equal(N.rec.adv.join(','), 'charitable,solar', 'new clients see Charitable & Solar recommended');
+  t.ok(N.rec.adv.every((id) => id !== 'solar'), `new clients: no Solar in the recommendation (${N.rec.adv.join(',')})`);
   t.equal(P.mode, 'recommended', 'existing client still shows its plan as the recommended plan');
   const at30 = planFor(withAutoDb({ ...fd, __tax: { ...fd.__tax, params: { charitable: { giftType: 'property' } } } }));
   t.equal(JSON.stringify(P.sel), JSON.stringify(at30.sel), 'same selection as under the 30% limit');

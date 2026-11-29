@@ -1,6 +1,6 @@
 // The combined tax plan (src/site/plan.js): strategies computed together.
 import { suite } from './harness.js';
-import { analyze, planFor, withAutoDb, foundationResult, taxSummary, recaptureRepaid, leapAhead, leapFacts, recaptureTax } from '../src/site/tax-step.js';
+import { analyze, planFor, withAutoDb, foundationResult, taxSummary, recaptureRepaid, leapAhead, leapFacts, recaptureTax, detailSel, taxYearOf, intakeToModel, AML } from '../src/site/tax-step.js';
 import { computePlan, normalize, planSteps, attribution, prune, marginal, scenarioFor, ADV_ORDER } from '../src/site/plan.js';
 
 const client = (extra = {}) => withAutoDb({
@@ -138,4 +138,63 @@ suite('Plan: additional deductions (e.g. cost segregation)', (t) => {
   const sum = P2.shares.reduce((x, y) => x + y.amount, 0);
   t.close(sum, P2.plan.savings, 0.5, 'shares still add up to the plan');
   t.ok(planFor(tax([{ kind: 'business', label: '', amount: 0 }], { ...none, ded: true })).sel.ded === false, 'a blank row does nothing');
+});
+
+suite('Detail pages: each strategy through the plan engine', (t) => {
+  const fd = client();
+  const P = planFor(fd);
+  const cmp = P.a.comparison;
+  for (const id of ['film', 'charitable', 'leap', 'leapCharitable']) {
+    t.close(computePlan(P.ctx, detailSel(id, 'base')).savings, cmp.blocks.base.scenarios[id].savings, 0.01, `${id} on its own matches the engine`);
+    t.close(computePlan(P.ctx, detailSel(id, 'db')).savings, cmp.blocks.db.scenarios[id].savings, 0.01, `${id} with the owner's benefit plan matches the engine`);
+  }
+  t.close(computePlan(P.ctx, detailSel('none', 'db')).savings, cmp.blocks.db.scenarios.none.savings, 0.01, 'owner\'s benefit plan on its own');
+  t.close(computePlan(P.ctx, detailSel('augusta')).savings, P.aug.savings, 0.01, 'Augusta Rule page');
+  t.close(computePlan(P.ctx, detailSel('payroll')).savings, P.pay.savings, 0.01, 'Family Payroll page');
+  t.ok(!P.ctx.advAvail.includes('solar') && !P.choices.some((c) => /solar/i.test(c.key)), 'Solar is not offered');
+  t.ok(!P.choices.some((c) => c.key === 'adv:leapCharitable'), 'LEAP & Charitable is not a choice of its own');
+  t.equal(AML.years, 15, 'LEAP is shown over 15 years');
+});
+
+suite('Line items on a strategy', (t) => {
+  const fd = client();
+  const withItems = (items, plan) => ({ ...fd, __tax: { ...(fd.__tax || {}), items, ...(plan ? { plan } : {}) } });
+  const base = planFor(fd);
+  const film = computePlan(base.ctx, detailSel('film')).savings;
+  const biz = { film: [{ kind: 'business', label: 'Extra film expense', amount: 100000 }] };
+  const Pb = planFor(withItems(biz));
+  const filmB = computePlan(Pb.ctx, detailSel('film'));
+  // Same as entering the deduction as an additional deduction alongside Film.
+  const Pd = planFor({ ...fd, __tax: { ...(fd.__tax || {}), deductions: biz.film } });
+  t.close(filmB.savings, computePlan(Pd.ctx, { ...none, ded: true, adv: ['film'] }).savings, 0.01, 'a business line item = the same deduction alongside the strategy');
+  t.ok(filmB.items.length === 1 && filmB.items[0].key === 'film', 'the item is applied');
+  const cost = planFor(withItems({ film: [{ kind: 'cost', label: 'Legal', amount: 5000 }] }));
+  t.close(computePlan(cost.ctx, detailSel('film')).savings, film - 5000, 0.01, 'a cost lowers the savings dollar for dollar');
+  t.close(computePlan(cost.ctx, detailSel('leap')).savings, computePlan(base.ctx, detailSel('leap')).savings, 0.01, 'another strategy\'s items do not count');
+  const sel = { ...none, ded: false, adv: ['film'], db: true };
+  const Pp = planFor(withItems(biz, sel));
+  t.close(Pp.plan.savings, computePlan(Pp.ctx, sel).savings, 0.01, 'items count in the plan when the strategy is selected');
+  t.close(Pp.shares.reduce((x, y) => x + y.amount, 0), Pp.plan.savings, 0.5, 'shares still add up');
+  const per = planFor(withItems({ augusta: [{ kind: 'personal', label: 'Home office', amount: 20000 }] }));
+  t.ok(computePlan(per.ctx, detailSel('augusta')).savings > per.aug.savings + 1000, 'a personal deduction on Augusta adds savings');
+  const cc = { ...fd, business_entity: 'C-Corp', biz_net_profit: '850000' };
+  const Pc = planFor({ ...cc, __tax: { ...(cc.__tax || {}), items: { augusta: [{ kind: 'business', label: 'x', amount: 10000 }] } } });
+  const Pc0 = planFor(cc);
+  t.close(computePlan(Pc.ctx, detailSel('augusta')).savings - computePlan(Pc0.ctx, detailSel('augusta')).savings, 2100, 0.01, 'C corp: business item saves 21%');
+  t.close(taxSummary(withItems({ film: [{ kind: 'cost', label: 'Legal', amount: 5000 }] })).strategies.find((r) => r.label === 'Film').savings, film - 5000, 0.01, 'the email summary counts line items');
+});
+
+suite('Tax year: current year for new clients, prior year kept for existing', (t) => {
+  const prior = { filing_status: 'Married filing jointly', state: 'Texas', age: '50', w2_income: '300000' };
+  const cy = { ...prior, cy_w2_income: '500000', cy_lt_cap_gains: '100000' };
+  t.equal(taxYearOf(cy).basis, 'prior', 'existing client (no flag): prior year');
+  t.equal(intakeToModel(cy).model.profile.w2, 300000, 'existing client keeps prior-year income');
+  const cur = { ...cy, __tax: { taxYear: 'current' } };
+  t.equal(taxYearOf(cur).basis, 'current', 'new client: current year');
+  const m = intakeToModel(cur);
+  t.ok(m.model.profile.w2 === 500000 && m.model.profile.ltcg === 100000 && m.income === 600000, 'uses current-year income');
+  t.ok(/2026 tax year/.test(m.taxYear.label), m.taxYear.label);
+  const fb = intakeToModel({ ...prior, __tax: { taxYear: 'current' } });
+  t.ok(fb.taxYear.basis === 'prior' && fb.notes.some((n) => /Current-year income not entered/.test(n.text)), 'no current-year figures yet: prior year, with a note');
+  t.ok(/Prior tax year \(2025/.test(taxYearOf(prior).label), taxYearOf(prior).label);
 });

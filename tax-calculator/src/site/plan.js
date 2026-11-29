@@ -4,7 +4,7 @@
 //   1. Augusta Rule rent and Family Payroll wages (plus employer payroll tax) come out of business
 //      income. For a C corp they're deducted by the corporation instead (21%), so the owner's
 //      return is unchanged.
-//   2. The DB plan contribution comes out of the (now lower) business income.
+//   2. The owner's benefit plan (DB plan) contribution comes out of the (now lower) business income.
 //   3. The Roth conversion, if any, is added to income.
 //   4. The advanced strategy (or permitted pair) is sized against what's left.
 // Additional deductions the advisor enters (e.g. cost segregation) come out first, with step 1:
@@ -27,11 +27,36 @@ export function deductionsOf(saved = {}) {
     .filter((d) => d.amount > 0.5);
 }
 
+/**
+ * Line items the advisor adds to one strategy on its detail page (saved.items[key], key = db, augusta,
+ * payroll, roth, film, charitable or leap): business / personal deductions, or a cost paid out.
+ * They count whenever that strategy is in the plan. Returns { key: [{ kind, label, amount }] }.
+ */
+export const ITEM_KEYS = ['db', 'augusta', 'payroll', 'roth', 'film', 'charitable', 'leap'];
+export function itemsOf(saved = {}) {
+  const src = saved.items && typeof saved.items === 'object' ? saved.items : {};
+  const out = {};
+  for (const k of ITEM_KEYS) {
+    const list = (Array.isArray(src[k]) ? src[k] : [])
+      .map((d) => ({ kind: ['personal', 'cost'].includes(d.kind) ? d.kind : 'business', label: String(d.label || '').trim(), amount: Math.max(0, num(d.amount)) }))
+      .filter((d) => d.amount > 0.5);
+    if (list.length) out[k] = list;
+  }
+  return out;
+}
+/** The line items that count for a selection (each selected strategy's own). */
+export function selectedItems(ctx, sel) {
+  const keys = [...['db', 'augusta', 'payroll', 'roth'].filter((k) => sel[k]), ...(sel.adv || [])];
+  return keys.flatMap((k) => (ctx.items[k] || []).map((d) => ({ ...d, key: k })));
+}
+
 /** Advanced strategies that can be combined, keyed by their sorted ids → scenario id. */
-const ADV_SETS = { '': 'none', film: 'film', solar: 'solar', charitable: 'charitable', leap: 'leap', 'charitable+leap': 'leapCharitable', 'charitable+solar': 'solarCharitable' };
+// Solar (and Solar & Charitable) are no longer offered on the site (v1.17.0); LEAP + Charitable can still be
+// selected together, it just isn't listed as a strategy of its own.
+const ADV_SETS = { '': 'none', film: 'film', charitable: 'charitable', leap: 'leap', 'charitable+leap': 'leapCharitable' };
 const keyOf = (adv) => [...adv].sort().join('+');
 export const scenarioFor = (adv) => (keyOf(adv) in ADV_SETS ? ADV_SETS[keyOf(adv)] : null);
-export const ADV_ORDER = ['leap', 'charitable', 'solar', 'film'];
+export const ADV_ORDER = ['leap', 'charitable', 'film'];
 export const VALID_SETS = Object.keys(ADV_SETS).filter(Boolean).map((k) => k.split('+'));
 
 const blockFor = (sel) => (sel.db && sel.roth ? 'dbRoth' : sel.db ? 'db' : sel.roth ? 'roth' : 'base');
@@ -64,7 +89,7 @@ export function planContext(fd, a, aug, pay, appliesSet) {
   };
   const advAvail = ADV_ORDER.filter((id) => appliesSet.has(id));
   const setOk = (adv) => { const sc = scenarioFor(adv); return sc !== null && (sc === 'none' || appliesSet.has(sc)); };
-  return { fd, a, aug, pay, entity, profit, avail, advAvail, setOk, ded };
+  return { fd, a, aug, pay, entity, profit, avail, advAvail, setOk, ded, items: itemsOf(fd.__tax || {}) };
 }
 
 /** Selection with anything unavailable or not permitted removed. */
@@ -81,19 +106,31 @@ export function normalize(ctx, sel = {}) {
   };
 }
 
-/** Runs a plan. Returns { sel, block, scenario, res, baseline, savings, liability, rent, payDeduction, payrollCost, corpSavings }. */
+/**
+ * Runs a plan. Returns { sel, block, scenario, res, baseline, savings, liability, rent, payDeduction,
+ * payrollCost, corpSavings, items, itemCosts, itemCorpSavings }.
+ */
 export function computePlan(ctx, sel) {
   const { a, aug, pay, entity } = ctx;
   const m = cloneModel(a.model);
   const rent = sel.augusta ? aug.rent : 0;
   const payDeduction = sel.payroll ? Math.min(pay.wages + pay.employerTax, Math.max(0, ctx.profit - rent)) : 0;
   const payrollCost = sel.payroll ? pay.employerTax + pay.employeeTax + pay.childTax : 0;
-  let corpSavings = 0;
-  const ded = sel.ded ? ctx.ded : [];
-  const bizDed = ded.filter((d) => d.kind === 'business').reduce((s, d) => s + d.amount, 0);
+  let corpSavings = 0, itemCorpSavings = 0;
+  // Additional deductions (the 'ded' part) and the selected strategies' own line items.
+  const items = selectedItems(ctx, sel);
+  const ded = [...(sel.ded ? ctx.ded : []), ...items.filter((d) => d.kind !== 'cost')];
+  const itemCosts = items.filter((d) => d.kind === 'cost').reduce((s, d) => s + d.amount, 0);
+  const bizOf = (xs) => xs.filter((d) => d.kind === 'business').reduce((s, d) => s + d.amount, 0);
   if (ded.length) m.profile.extraDeductions = entity.kind === 'ccorp' ? ded.filter((d) => d.kind === 'personal') : ded;
-  if (entity.kind === 'ccorp') corpSavings = (rent + payDeduction + Math.min(bizDed, Math.max(0, ctx.profit - rent - payDeduction))) * CORPORATE_RATE;
-  else {
+  if (entity.kind === 'ccorp') {
+    // A C corp deducts business items itself (21%), up to its remaining profit.
+    const room = Math.max(0, ctx.profit - rent - payDeduction);
+    const dedBiz = Math.min(bizOf(sel.ded ? ctx.ded : []), room);
+    const itemBiz = Math.min(bizOf(items), room - dedBiz);
+    corpSavings = (rent + payDeduction + dedBiz + itemBiz) * CORPORATE_RATE;
+    itemCorpSavings = itemBiz * CORPORATE_RATE;
+  } else {
     m.profile.businessIncome = (+m.profile.businessIncome || 0) - rent - payDeduction;
     // Children's wages count toward the business's W-2 wages for the QBI wage limit (when known).
     if (sel.payroll && m.profile.qbiWages !== null && m.profile.qbiWages !== undefined) m.profile.qbiWages = +m.profile.qbiWages + Math.min(pay.wages, payDeduction);
@@ -103,11 +140,11 @@ export function computePlan(ctx, sel) {
   const cmp = comparisonFor(m);
   const res = cmp.blocks[block].scenarios[scenario];
   const baseline = a.comparison.blocks[block].baseline;
-  const outlay = res.rows.totalOutlay + payrollCost - corpSavings;
+  const outlay = res.rows.totalOutlay + payrollCost + itemCosts - corpSavings;
   const savings = baseline - outlay;
   // Liability shown to the client: tax + strategy contributions + payroll costs (fee kept apart, as elsewhere).
   const liability = outlay - res.rows.fee;
-  return { sel, block, scenario, res, baseline, savings, liability, rent, payDeduction, payrollCost, corpSavings,
+  return { sel, block, scenario, res, baseline, savings, liability, rent, payDeduction, payrollCost, corpSavings, items, itemCosts, itemCorpSavings,
     businessIncomeLeft: (+a.model.profile.businessIncome || 0) - (entity.kind === 'ccorp' ? 0 : rent + payDeduction) };
 }
 
@@ -125,7 +162,7 @@ export function recommendedPlan(ctx) {
   return prune(ctx, best.sel);
 }
 
-export const STEP_LABEL = { ded: 'Additional deductions', db: 'DB plan', augusta: 'Augusta Rule', payroll: 'Family Payroll', roth: 'Roth conversion' };
+export const STEP_LABEL = { ded: 'Additional deductions', db: 'Owner\'s benefit plan', augusta: 'Augusta Rule', payroll: 'Family Payroll', roth: 'Roth conversion' };
 
 /**
  * How much each part of the plan adds, in order: DB plan, Augusta Rule, Family Payroll, the advanced
