@@ -20,30 +20,41 @@ import { cloneModel } from '../engine/model.js';
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(/[^0-9.-]/g, '')); return Number.isFinite(n) ? n : 0; };
 const CORPORATE_RATE = 0.21;
 
-/** The advisor's additional deductions (saved.deductions), cleaned: [{ kind, label, amount }]. */
-export function deductionsOf(saved = {}) {
-  return (Array.isArray(saved.deductions) ? saved.deductions : [])
-    .map((d) => ({ kind: d.kind === 'personal' ? 'personal' : 'business', label: String(d.label || '').trim(), amount: Math.max(0, num(d.amount)) }))
-    .filter((d) => d.amount > 0.5);
-}
-
 /**
- * Line items the advisor adds to one strategy on its detail page (saved.items[key], key = db, augusta,
- * payroll, roth, film, charitable or leap): business / personal deductions, or a cost paid out.
- * They count whenever that strategy is in the plan. Returns { key: [{ kind, label, amount }] }.
+ * Line items (v1.17.1): one list, saved.deductions = [{ kind, label, amount, scope }], edited both under
+ * Scenario options and on each strategy's detail page. kind: business / personal deduction or cost.
+ * scope: 'plan' (the plan's "Additional Deductions" part; the default, as saved before v1.17.0) or the
+ * strategy it belongs to (db, augusta, payroll, roth, film, charitable, leap), which counts whenever that
+ * strategy is in the plan. v1.17.0 kept strategy items in saved.items[key]; they are read here too.
  */
 export const ITEM_KEYS = ['db', 'augusta', 'payroll', 'roth', 'film', 'charitable', 'leap'];
+export const ITEM_SCOPES = ['plan', ...ITEM_KEYS];
+export const ITEM_KINDS = ['business', 'personal', 'cost'];
+
+/** Every line item as saved (amounts as entered), legacy saved.items included. */
+export function lineItemsOf(saved = {}) {
+  const out = (Array.isArray(saved.deductions) ? saved.deductions : []).map((d) => ({ ...d, scope: ITEM_SCOPES.includes(d.scope) ? d.scope : 'plan' }));
+  const legacy = saved.items && typeof saved.items === 'object' ? saved.items : {};
+  for (const k of ITEM_KEYS) for (const d of Array.isArray(legacy[k]) ? legacy[k] : []) out.push({ ...d, scope: k });
+  return out;
+}
+const cleanItem = (d) => ({ kind: ITEM_KINDS.includes(d.kind) ? d.kind : 'business', label: String(d.label || '').trim(), amount: Math.max(0, num(d.amount)), scope: ITEM_SCOPES.includes(d.scope) ? d.scope : 'plan' });
+
+/** The plan-wide items (the "Additional Deductions" part), cleaned: [{ kind, label, amount, scope }]. */
+export function deductionsOf(saved = {}) {
+  return lineItemsOf(saved).map(cleanItem).filter((d) => d.amount > 0.5 && d.scope === 'plan');
+}
+
+/** Strategy items, cleaned and grouped: { key: [{ kind, label, amount, scope }] }. */
 export function itemsOf(saved = {}) {
-  const src = saved.items && typeof saved.items === 'object' ? saved.items : {};
   const out = {};
-  for (const k of ITEM_KEYS) {
-    const list = (Array.isArray(src[k]) ? src[k] : [])
-      .map((d) => ({ kind: ['personal', 'cost'].includes(d.kind) ? d.kind : 'business', label: String(d.label || '').trim(), amount: Math.max(0, num(d.amount)) }))
-      .filter((d) => d.amount > 0.5);
-    if (list.length) out[k] = list;
+  for (const d of lineItemsOf(saved).map(cleanItem)) {
+    if (d.amount <= 0.5 || d.scope === 'plan') continue;
+    (out[d.scope] = out[d.scope] || []).push(d);
   }
   return out;
 }
+
 /** The line items that count for a selection (each selected strategy's own). */
 export function selectedItems(ctx, sel) {
   const keys = [...['db', 'augusta', 'payroll', 'roth'].filter((k) => sel[k]), ...(sel.adv || [])];
@@ -119,14 +130,15 @@ export function computePlan(ctx, sel) {
   let corpSavings = 0, itemCorpSavings = 0;
   // Additional deductions (the 'ded' part) and the selected strategies' own line items.
   const items = selectedItems(ctx, sel);
-  const ded = [...(sel.ded ? ctx.ded : []), ...items.filter((d) => d.kind !== 'cost')];
-  const itemCosts = items.filter((d) => d.kind === 'cost').reduce((s, d) => s + d.amount, 0);
+  const planItems = sel.ded ? ctx.ded : [];
+  const ded = [...planItems, ...items].filter((d) => d.kind !== 'cost');
+  const itemCosts = [...planItems, ...items].filter((d) => d.kind === 'cost').reduce((s, d) => s + d.amount, 0);
   const bizOf = (xs) => xs.filter((d) => d.kind === 'business').reduce((s, d) => s + d.amount, 0);
   if (ded.length) m.profile.extraDeductions = entity.kind === 'ccorp' ? ded.filter((d) => d.kind === 'personal') : ded;
   if (entity.kind === 'ccorp') {
     // A C corp deducts business items itself (21%), up to its remaining profit.
     const room = Math.max(0, ctx.profit - rent - payDeduction);
-    const dedBiz = Math.min(bizOf(sel.ded ? ctx.ded : []), room);
+    const dedBiz = Math.min(bizOf(planItems), room);
     const itemBiz = Math.min(bizOf(items), room - dedBiz);
     corpSavings = (rent + payDeduction + dedBiz + itemBiz) * CORPORATE_RATE;
     itemCorpSavings = itemBiz * CORPORATE_RATE;
@@ -229,7 +241,8 @@ export function marginal(ctx, sel, key) {
 export function prune(ctx, sel) {
   let cur = normalize(ctx, sel);
   for (;;) {
-    const parts = membersOf(cur).map((k) => ({ k, m: marginal(ctx, cur, k) })).filter((x) => x.m <= 0.5);
+    // The advisor's plan-wide line items are facts they entered (costs included), never pruned.
+    const parts = membersOf(cur).filter((k) => k !== 'ded').map((k) => ({ k, m: marginal(ctx, cur, k) })).filter((x) => x.m <= 0.5);
     if (!parts.length) return cur;
     const worst = parts.reduce((a, b) => (b.m < a.m ? b : a));
     cur = normalize(ctx, worst.k === 'adv' ? { ...cur, adv: [] } : { ...cur, [worst.k]: false });
