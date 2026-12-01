@@ -428,6 +428,7 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 .flow-step.active .flow-num{background:var(--navy);border-color:var(--navy);color:#fff;}
 .flow-step:disabled{cursor:not-allowed;opacity:.45;}
 .flow-sep{flex:1 1 10px;min-width:10px;height:1px;background:var(--border);}
+.flow-year{flex-shrink:0;font-size:12.5px;font-weight:600;color:var(--navy);background:var(--cream);border:1px solid var(--border);border-radius:8px;padding:4px 10px;margin-right:8px;letter-spacing:.02em;}
 .beta-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:99px;font-size:9.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#7a5500;background:#fef3cd;border:1px solid rgba(180,130,0,.2);vertical-align:middle;line-height:1.5;}
 @media(max-width:1100px){.flow-step:not(.active) .flow-label,.flow-step:not(.active) .beta-pill{display:none;}.flow-step{padding:6px 7px;}}
 @media(max-width:700px){.flow-stepper{margin:0 0 1.25rem 42px;}}
@@ -820,7 +821,7 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.17.7'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.18.0'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -947,7 +948,8 @@ async function dbGetAll(tbl) {
   if (!useCloud) {
     return Object.keys(localStorage).filter(k=>k.startsWith('pfo_'+tbl+'_'))
       .map(k=>{try{return JSON.parse(localStorage.getItem(k));}catch{return null;}})
-      .filter(Boolean).sort((a,b)=>((b.saved_at||b.created_at||0))-((a.saved_at||a.created_at||0)));
+      .filter(Boolean).sort((a,b)=>((b.saved_at||b.created_at||0))-((a.saved_at||a.created_at||0)))
+      .map(r => { if (tbl===TBL_CLIENTS) noteClientRecord(r); return r; });
   }
   try {
     const orderCol = tbl===TBL_INTAKES?'saved_at':'created_at';
@@ -958,22 +960,19 @@ async function dbGetAll(tbl) {
     }
     const {data,error}=await query;
     if (error) throw error;
-    if (tbl===TBL_CLIENTS) (data||[]).forEach(noteClientCreated);
+    if (tbl===TBL_CLIENTS) (data||[]).forEach(noteClientRecord);
     return data||[];
   } catch(e) {
     console.error('dbGetAll error:', e?.message||e?.details||JSON.stringify(e));
     return [];
   }
 }
-function noteClientCreated(rec) {
-  try { if (rec && rec.id !== undefined && rec.created_at) clientCreatedAt.set(String(rec.id), new Date(rec.created_at).getTime()); } catch(e) { /* before the tax section has loaded */ }
-}
 async function dbGet(tbl, id) {
-  if (!useCloud) { try{const r=JSON.parse(localStorage.getItem(String(id))); if (tbl===TBL_CLIENTS) noteClientCreated(r); return r;}catch{return null;} }
+  if (!useCloud) { try{const r=JSON.parse(localStorage.getItem(String(id))); if (tbl===TBL_CLIENTS) noteClientRecord(r); return r;}catch{return null;} }
   try {
     const {data,error}=await db.from(tbl).select('*').eq('id',id).single();
     if(error) throw error;
-    if (tbl===TBL_CLIENTS) noteClientCreated(data);
+    if (tbl===TBL_CLIENTS) noteClientRecord(data);
     return data;
   } catch(e) {
     console.error('dbGet error:', e?.message||e?.details||JSON.stringify(e));
@@ -1050,6 +1049,81 @@ const FOLLOWUP_QUESTIONS = [
 let followUpData = {};
 let followUpClientId = null;
 let followUpIntakeId = null;
+
+// ══════════════════════════════════
+//  PLAN YEARS
+// ══════════════════════════════════
+// A client has one record per plan year (the tax year being planned). The first year keeps the layout
+// every record had before plan years: its answers sit at the top of form_data, so existing records are
+// read and saved exactly as before. Later years live in form_data.__years[year], and
+// form_data.__yearInfo = {origin, [year]: {status, ...}}. Priorities, the action plan and follow-up are
+// one pfo_intakes row per year (rows of later years carry form_data.__year). Nothing is written to a
+// record just by opening it.
+const YEAR_KEYS = ['__years', '__yearInfo', '__snapshots'];
+const clientYearsCache = new Map();   // client id -> {origin, years (ascending), info}
+const yearChoice = new Map();         // client id -> plan year picked in this session
+const calendarYear = () => new Date().getFullYear();
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function yearsFromRecord(rec) {
+  const fd = (rec && rec.form_data) || {};
+  const info = isObj(fd.__yearInfo) ? fd.__yearInfo : {};
+  // The first year: pinned when a second year is started; until then the year the client was created.
+  let origin = +info.origin;
+  if (!(Number.isInteger(origin) && origin > 2000)) {
+    const created = rec && rec.created_at ? new Date(rec.created_at).getTime() : NaN;
+    origin = new Date(Number.isFinite(created) ? created : Date.now()).getFullYear();
+  }
+  const later = Object.keys(isObj(fd.__years) ? fd.__years : {}).map(Number).filter(y => Number.isInteger(y) && y > origin).sort((a, b) => a - b);
+  return {origin, years: [origin, ...later], info};
+}
+function noteClientRecord(rec) {
+  try {
+    if (!rec || rec.id === undefined || rec.id === null) return;
+    if (rec.created_at) clientCreatedAt.set(String(rec.id), new Date(rec.created_at).getTime());
+    clientYearsCache.set(String(rec.id), yearsFromRecord(rec));
+  } catch(e) { /* before the tax section has loaded */ }
+}
+function clientYears(id) {
+  const c = clientYearsCache.get(String(id));
+  if (c) return c;
+  const created = clientCreatedAt.get(String(id));
+  const y = new Date(Number.isFinite(created) ? created : Date.now()).getFullYear();
+  return {origin: y, years: [y], info: {}};
+}
+// The year a client opens on: this calendar year when it has one, else its latest year.
+function defaultYearOf(id) {
+  const {years} = clientYears(id), cy = calendarYear();
+  return years.includes(cy) ? cy : years[years.length - 1];
+}
+function activeYear(id = currentClientId) {
+  if (id === null || id === undefined) return calendarYear();
+  const {years} = clientYears(id), y = yearChoice.get(String(id));
+  return years.includes(y) ? y : defaultYearOf(id);
+}
+const yearInfoOf = (id, y) => (clientYears(id).info || {})[y] || {};
+const yearClosed = (id, y) => yearInfoOf(id, y).status === 'closed';
+// A year's answers as their own object (the first year: form_data without the plan-year keys).
+function stripYearKeys(fd) { const o = {...(fd || {})}; YEAR_KEYS.forEach(k => delete o[k]); return o; }
+function yearAnswers(rec, year) {
+  const fd = (rec && rec.form_data) || {};
+  if (year === yearsFromRecord(rec).origin) return stripYearKeys(fd);
+  return clone((fd.__years || {})[year]) || {};
+}
+const formYears = new WeakMap();   // form data object -> {id, year} it was loaded for
+// Load a client's answers for a plan year (default: the year being viewed) as the page's form data.
+function formFor(rec, year) {
+  if (!rec) return trackForm({});
+  const y = year ?? activeYear(rec.id);
+  const fd = trackForm(yearAnswers(rec, y));
+  formYears.set(fd, {id: String(rec.id), year: y});
+  return fd;
+}
+// Whether a client's answers for a year are complete (first year: the client row's form_status).
+function yearFormComplete(rec, y) {
+  if (!rec) return false;
+  const {origin, info} = yearsFromRecord(rec);
+  return y === origin ? rec.form_status === 'complete' : !!(info[y] && info[y].formComplete);
+}
 
 // ══════════════════════════════════
 //  ACCESS GATE
@@ -1138,7 +1212,7 @@ function renderFlowStepper(opts) {
   const info = flowInfo.clientId === currentClientId ? flowInfo : {formComplete:false, hasPriorities:false, hasPlan:false};
   const done = {intake: info.formComplete, tax: false, prioritizer: info.hasPriorities, plan: info.hasPlan, export: false};
   const needsPriorities = k => (k === 'plan' || k === 'export') && !info.hasPriorities;
-  nav.innerHTML = FLOW_STAGES.map((s, i) => {
+  nav.innerHTML = `<span class="flow-year" title="Plan year">${activeYear()}</span>` + FLOW_STAGES.map((s, i) => {
     const active = s.key === stage.key;
     const disabled = !active && needsPriorities(s.key);
     const cls = 'flow-step' + (active ? ' active' : '') + (done[s.key] && !active ? ' done' : '');
@@ -1160,7 +1234,7 @@ async function refreshFlowInfo() {
     const plan = intake?.form_data?.__plan_data;
     const next = {
       clientId: cid,
-      formComplete: rec?.form_status === 'complete',
+      formComplete: yearFormComplete(rec, activeYear(cid)),
       hasPriorities: !!(intake && ((intake.items && intake.items.length) || (intake.ai_items && intake.ai_items.length))),
       hasPlan: !!(plan && (plan.goals?.length || plan.friction?.length || plan.actions?.length)),
     };
@@ -1235,7 +1309,7 @@ const clientCreatedAt = new Map();   // client id -> created_at (ms)
 async function loadTaxFormData() {
   const rec = await dbGet(TBL_CLIENTS, currentClientId);
   if (rec && rec.created_at) clientCreatedAt.set(String(currentClientId), new Date(rec.created_at).getTime());
-  currentFormData = trackForm(rec && rec.form_data);
+  currentFormData = formFor(rec);
   taxFormClientId = currentClientId; taxFormRef = currentFormData;
 }
 // In-memory data can be reused only if it is still the object the tax pages loaded for this client
@@ -1728,8 +1802,8 @@ function startClientRename(card, id, oldName) {
     const name = input.value.trim();
     if (save && name && name !== oldName) {
       await dbUpdate(TBL_CLIENTS, id, {client_name: name});
-      const intake = await getIntakeForClient(id);
-      if (intake) await dbUpdate(TBL_INTAKES, intake.id, {client_name: name});
+      const rows = await getIntakeRowsForClient(id).catch(() => []);
+      for (const r of rows) await dbUpdate(TBL_INTAKES, r.id, {client_name: name});
       if (String(currentClientId) === String(id)) currentClientName = name;
       toast('Renamed to ' + name);
     }
@@ -2249,7 +2323,7 @@ async function openIntakeById(clientId, clientName, opts) {
   currentClientId = clientId; currentClientName = clientName;
   if (!(opts && opts.keepSection && sameClient)) cfSection = 0;
   const rec = await dbGet(TBL_CLIENTS, clientId);
-  currentFormData = trackForm(rec && rec.form_data);
+  currentFormData = formFor(rec);
   document.getElementById('intake-client-title').textContent = clientName;
   renderCFSection();
   showView('intake');
@@ -2400,11 +2474,10 @@ function renderCFSection() {
   nav.appendChild(f2);
 }
 
-// Income years: the client's current tax year is the year the client was created (this year for a new
-// one), so labels update on their own each year and an existing record keeps the years it was entered for.
+// Income years: the current tax year is the plan year being viewed (a client's first year is the year it
+// was created), so a record always keeps the years it was entered for.
 function incomeYears() {
-  const created = clientCreatedAt.get(String(currentClientId || pClientId));
-  const cy = new Date(Number.isFinite(created) ? created : Date.now()).getFullYear();
+  const cy = activeYear(currentClientId || pClientId);
   return {cy, py: cy - 1};
 }
 const withYears = t => { const y = incomeYears(); return String(t || '').replace(/\{CY\}/g, y.cy).replace(/\{PY\}/g, y.py); };
@@ -2725,19 +2798,33 @@ async function fetchSavedFormData(id) {
   return (data && data.form_data) || {};
 }
 async function saveClientForm(id, fd, extra, pull) {
-  backupFormLocally(id, fd);   // this window's answers, before anything can go wrong
+  const tag = formYears.get(fd);
+  backupFormLocally(id, fd, tag && tag.year);   // this window's answers, before anything can go wrong
   const base = formBases.get(fd) || {};
   const mine = clone(fd);
-  let remote;
-  try { remote = await fetchSavedFormData(id); }
+  let remoteAll;
+  try { remoteAll = await fetchSavedFormData(id); }
   catch (e) {
     console.error('save: could not read saved record:', e?.message || e);
     toast('Save failed (connection?) — retrying. Keep this page open.');
     if (!pendingSave) { pendingSave = {id, fd}; autosaveTimer = setTimeout(() => runSave(), 5000); }
     return;
   }
+  // The plan year these answers belong to: the first year's are the top of form_data, later years' are
+  // form_data.__years[year]. A closed year is never written (it may have been closed in another window).
+  const remoteInfo = isObj(remoteAll.__yearInfo) ? remoteAll.__yearInfo : {};
+  const origin = Number.isInteger(+remoteInfo.origin) && +remoteInfo.origin > 2000 ? +remoteInfo.origin : clientYears(id).origin;
+  const year = tag ? tag.year : origin;
+  if (remoteInfo[year] && remoteInfo[year].status === 'closed') {
+    if (fd === currentFormData) toast(year + ' is closed, so this change was not saved. Reopen ' + year + ' to edit it.');
+    return;
+  }
+  const remote = year === origin ? stripYearKeys(remoteAll) : (isObj(remoteAll.__years) && isObj(remoteAll.__years[year]) ? remoteAll.__years[year] : {});
   const merged = merge3(base, mine, remote) || {};
-  const ok = await dbUpdate(TBL_CLIENTS, id, {form_data: merged, ...(extra || {})});
+  const full = year === origin
+    ? {...merged, ...Object.fromEntries(YEAR_KEYS.filter(k => k in remoteAll).map(k => [k, remoteAll[k]]))}
+    : {...remoteAll, __years: {...(isObj(remoteAll.__years) ? remoteAll.__years : {}), [year]: merged}};
+  const ok = await dbUpdate(TBL_CLIENTS, id, {form_data: full, ...(extra || {})});
   if (!ok) {
     if (!pendingSave) { pendingSave = {id, fd}; autosaveTimer = setTimeout(() => runSave(), 5000); }
     return;
@@ -2750,7 +2837,7 @@ async function saveClientForm(id, fd, extra, pull) {
     else if (!seen.has(k)) { seen.add(k); fresh = true; }
   });
   formBases.set(fd, newBase); formNotified.set(fd, pulled ? new Set() : seen);
-  backupFormLocally(id, merged);
+  backupFormLocally(id, merged, year);
   if ((pulled || fresh) && fd === currentFormData && String(id) === String(currentClientId))
     toast('This client was also updated in another window — both sets of answers were kept.');
 }
@@ -2815,15 +2902,23 @@ function stableItems(list) {
   });
 }
 const PLAN_KEYS_OWNED_ELSEWHERE = ['__plan_data', '__followup_data'];
-const intakeAnswersCopy = fd => { const o = {...(fd || {})}; PLAN_KEYS_OWNED_ELSEWHERE.forEach(k => delete o[k]); return o; };
+// A copy of the answers for a priorities row; rows of a client's later plan years are marked with their year.
+const intakeAnswersCopy = fd => {
+  const o = stripYearKeys(fd); PLAN_KEYS_OWNED_ELSEWHERE.forEach(k => delete o[k]);
+  const id = currentClientId || pClientId, y = activeYear(id);
+  if (y !== clientYears(id).origin) o.__year = y;
+  return o;
+};
 const hasPlanItems = pl => !!(pl && (pl.goals?.length || pl.friction?.length || pl.actions?.length));
 
 // Local safety net: the last few versions of each client's answers in this browser.
 // Recover from the console with pfoLocalBackups(clientId).
 const BACKUP_PREFIX = 'pfo_formbackup_', BACKUP_VERSIONS = 15;
-function backupFormLocally(id, fd) {
+function backupFormLocally(id, fd, year) {
   try {
-    const key = BACKUP_PREFIX + id, json = JSON.stringify(fd || {});
+    // Later plan years are kept apart from the first year's answers.
+    const y = year ?? (formYears.get(fd) || {}).year;
+    const key = BACKUP_PREFIX + id + (y && y !== clientYears(id).origin ? '_' + y : ''), json = JSON.stringify(fd || {});
     let list = []; try { list = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
     if (list.length && JSON.stringify(list[list.length - 1].fd) === json) return;
     list.push({at: new Date().toISOString(), by: staffName || '', fd: JSON.parse(json)});
@@ -2837,7 +2932,7 @@ function backupFormLocally(id, fd) {
     }
   } catch (e) { console.warn('local backup skipped:', e?.message || e); }
 }
-window.pfoLocalBackups = id => { try { return JSON.parse(localStorage.getItem(BACKUP_PREFIX + id) || '[]'); } catch { return []; } };
+window.pfoLocalBackups = (id, year) => { try { return JSON.parse(localStorage.getItem(BACKUP_PREFIX + id + (year ? '_' + year : '')) || '[]'); } catch { return []; } };
 window.addEventListener('beforeunload', e => {
   if (pendingSave) { backupFormLocally(pendingSave.id, pendingSave.fd); runSave(); }
   if (pendingSave || savesInFlight) { e.preventDefault(); e.returnValue = ''; }
@@ -3765,16 +3860,18 @@ async function goDirectToPrioritizer(clientId) {
   }
 }
 
-async function getIntakeForClient(clientId) {
-  if (!useCloud) {
-    const all = await dbGetAll(TBL_INTAKES);
-    return all.find(r => String(r.client_id) === String(clientId)) || null;
-  }
-  try {
-    const {data,error} = await db.from(TBL_INTAKES).select('*').eq('client_id', String(clientId)).order('saved_at',{ascending:false}).limit(1).maybeSingle();
-    if (error) throw error;
-    return data;
-  } catch(e) { console.error(e); return null; }
+// Priorities / action plan / follow-up rows: one per plan year (the first year's rows have no __year).
+const intakeYearOf = (row, clientId) => { const y = +(row && row.form_data && row.form_data.__year); return Number.isInteger(y) && y > 2000 ? y : clientYears(clientId).origin; };
+async function getIntakeRowsForClient(clientId) {   // newest first
+  if (!useCloud) return (await dbGetAll(TBL_INTAKES)).filter(r => String(r.client_id) === String(clientId));
+  const {data, error} = await db.from(TBL_INTAKES).select('*').eq('client_id', String(clientId)).order('saved_at',{ascending:false});
+  if (error) throw error;
+  return data || [];
+}
+async function getIntakeForClient(clientId, year) {
+  const y = year ?? activeYear(clientId);
+  try { return (await getIntakeRowsForClient(clientId)).find(r => intakeYearOf(r, clientId) === y) || null; }
+  catch(e) { console.error(e); return null; }
 }
 
 async function runAnalysisBackground(clientId) {
@@ -3872,7 +3969,7 @@ async function openAnalysisById(clientId) {
   if (!rec) { toast('Could not load client.'); return; }
   currentClientId = clientId;
   currentClientName = rec.client_name || '';
-  currentFormData = trackForm(rec.form_data);
+  currentFormData = formFor(rec);
   pSessionComplete = true;
   await goDirectToPrioritizer(clientId);
 }
@@ -3883,7 +3980,7 @@ async function openPrioritiesById(clientId) {
   if (!rec) { toast('Could not load client.'); return; }
   currentClientId = clientId;
   currentClientName = rec.client_name || '';
-  currentFormData = trackForm(rec.form_data);
+  currentFormData = formFor(rec);
   pSessionComplete = true;
   await goDirectToPrioritizer(clientId);
 }
@@ -4366,7 +4463,7 @@ async function openPlanById(clientId, clientName) {
   if (!rec) { toast('Could not load client.'); return; }
   currentClientId = clientId;
   currentClientName = clientName || rec.client_name || '';
-  currentFormData = trackForm(rec.form_data);
+  currentFormData = formFor(rec);
   planClientId = clientId;
 
   document.getElementById('plan-client-title').textContent = currentClientName;
@@ -4401,7 +4498,7 @@ async function openExportById(clientId, clientName) {
   if (!rec) { toast('Could not load client.'); return; }
   currentClientId = clientId;
   currentClientName = clientName || rec.client_name || '';
-  currentFormData = trackForm(rec.form_data);
+  currentFormData = formFor(rec);
 
   const intake = await getIntakeForClient(clientId);
   if (!intake) { toast('No data found. Complete the prioritizer first.'); return; }
