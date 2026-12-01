@@ -436,6 +436,7 @@ export function taxSummary(fd = {}) {
   const planNamesList = planNames(pSel);
   return {
     taxYear: a.taxYear,
+    modelYear: a.model.year,
     plan: planNamesList.length && (pPlan.savings > 0.5 || !useRec) ? { label: planNamesList.join(' + '), savings: pPlan.savings, pct: pPlan.savings / Math.max(1, pPlan.baseline), custom: P.mode === 'custom' } : null,
     liability: cmp.blocks.base.baseline,
     strategies: [
