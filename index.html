@@ -1654,7 +1654,7 @@ async function loadClosedYearSummary() {
   const p = snap.plan, liab = p.baseline || snap.liability;
   closedSummaryCache.value = {taxYear: snap.taxYear, modelYear: snap.modelYear, liability: liab,
     plan: {label: p.names.join(' + '), savings: p.savings, pct: p.savings / Math.max(1, liab), custom: true},
-    strategies: p.parts.filter(x => x.savings !== null).map(x => ({group: 'Plan', label: x.label, savings: x.savings, liabilityAfter: liab - x.savings})),
+    strategies: p.parts.filter(x => x.savings !== null).map(x => ({group: 'Plan', label: x.label, savings: x.savings, liabilityAfter: null})),
     best: null, scenarios: [], suggestions: []};
 }
 function currentTaxSummary() {
@@ -1676,7 +1676,7 @@ function buildTaxSummaryHTML(email, include) {
   let group = null;
   const groupRow = g => '<tr><td colspan="4" style="padding:10px 8px 3px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#aaa;font-family:'+font+';">'+e(g)+' strategies</td></tr>';
   const rows = t.strategies.map(r => (r.group && r.group !== group ? groupRow(group = r.group) : '')+'<tr><td style="'+cell+'color:#1a1a18;">'+e(r.label)+'</td>'
-    +'<td style="'+cell+'text-align:right;color:#555;">'+fmtUSD(r.liabilityAfter)+'</td>'
+    +'<td style="'+cell+'text-align:right;color:#555;">'+(r.liabilityAfter === null ? '—' : fmtUSD(r.liabilityAfter))+'</td>'
     +'<td style="'+cell+'text-align:right;font-weight:600;color:'+(r.savings < 0 ? '#b80008' : '#1a7a3c')+';">'+fmtUSD(r.savings)+'</td>'
     +'<td style="'+cell+'text-align:right;color:#555;">'+fmtPct(r.savings / Math.max(1, t.liability))+'</td></tr>').join('');
   const head = h => '<th style="padding:5px 8px;font-size:10px;color:#aaa;font-weight:normal;text-align:'+(h==='Strategy'?'left':'right')+';font-family:'+font+';">'+h+'</th>';
