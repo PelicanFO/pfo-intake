@@ -740,7 +740,7 @@ export function renderTaxStep(root, fd, handlers) {
     }
     const P = planFor(f);
     const tips = suggestions(f);
-    resultsEl.innerHTML = resultsHTML(P, tips, f) + earlierYearsHTML(f);
+    resultsEl.innerHTML = resultsHTML(P, tips, f) + earlierYearsHTML(f) + (handlers.yearsSummary ? planYearsHTML(handlers.yearsSummary(f), planYearOf(f)) : '');
     builderEl.innerHTML = builderHTML(P, tips);
   };
   const drawOptions = () => { const f = effective(); optionsEl.innerHTML = optionsHTML(intakeToModel(f), f.__tax || {}, fd); };
@@ -1780,4 +1780,24 @@ export function earlierYearsHTML(fd) {
         <b class="tx-sum-name">${i ? '' : esc(String(y))}</b><span class="tx-sum-desc">${esc(h.label)}</span><b class="tx-sum-amt tx-neutral">${money(h.amount)}</b><span></span></div>`).join('')).join('')}</div>`);
   }
   return html;
+}
+
+/**
+ * Every plan year of a client side by side: the tax liability without planning, the planned savings
+ * (closed years: the figures saved when closed; open years: as calculated now), and the running total.
+ * rows: [{ year, closed, liability, savings, names }] (savings null = no plan selected). Shown only
+ * when a client has more than one year.
+ */
+export function planYearsHTML(rows, current) {
+  if (!Array.isArray(rows) || rows.length < 2) return '';
+  let total = 0;
+  const body = rows.map((r) => {
+    if (r.savings !== null && r.savings !== undefined) total += r.savings;
+    return `<div class="tx-sum tx-static${r.year === current ? ' tx-yr-cur' : ''}"><b class="tx-sum-name">${esc(String(r.year))}${r.closed ? ' <span class="tx-yr-closed">Closed</span>' : ''}</b>
+      <span class="tx-sum-desc">${r.liability ? `${money(r.liability)} liability` : 'No income entered'}${r.names && r.names.length ? ` · ${esc(r.names.join(' + '))}` : r.liability ? ' · no strategies selected' : ''}</span>
+      <b class="tx-sum-amt">${r.savings === null || r.savings === undefined ? '—' : money(r.savings)}</b><span></span></div>`;
+  }).join('');
+  return section('Plan years', `<div class="tx-sumlist">
+      <div class="tx-sum tx-sum-head"><span>Year</span><span></span><span class="tx-sum-h">Planned savings</span><span></span></div>${body}
+      <div class="tx-sum tx-sum-total"><b class="tx-sum-name">Total</b><span class="tx-sum-desc"></span><b class="tx-sum-amt">${money(total)}</b><span></span></div></div>`);
 }

@@ -575,3 +575,5 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .tx-doc-closed { font-weight: 600; color: var(--text-muted); }
 .tx-snap-items .tx-sum-amt { color: var(--navy); }
 .tx-sum-amt.tx-neutral { color: var(--navy); }
+.tx-yr-cur .tx-sum-name { color: var(--navy); }
+.tx-yr-closed { font-size: 10.5px; font-weight: 500; color: var(--text-muted); background: var(--cream-dark, #ede9e0); border-radius: 99px; padding: 1px 7px; margin-left: 4px; vertical-align: middle; }

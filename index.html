@@ -1376,6 +1376,7 @@ async function flushStageSaves() {
     clearTimeout(planSaveTimer);
     await savePlanData();
   }
+  if (currentView === 'review') await flushImp();
   if (currentView === 'tax' || currentView === 'taxdetail' || currentView === 'review') await flushSave();
   if (currentView === 'followup' && followUpIntakeId) { clearTimeout(followUpSaveTimer); await saveFollowUpData(); }
 }
@@ -1430,8 +1431,10 @@ const TAX_SELECT_SINCE = Date.parse('2026-11-18T08:25:32Z');
 const TAX_BUFFER_SINCE = Date.parse('2026-11-29T19:35:32Z');
 const TAX_CURRENT_YEAR_SINCE = Date.parse('2026-11-29T17:55:11Z');
 const clientCreatedAt = new Map();   // client id -> created_at (ms)
+let taxRecCache = null;   // the client record the tax page last loaded (for the Plan years card)
 async function loadTaxFormData() {
   const rec = await dbGet(TBL_CLIENTS, currentClientId);
+  taxRecCache = rec;
   if (rec && rec.created_at) clientCreatedAt.set(String(currentClientId), new Date(rec.created_at).getTime());
   currentFormData = formFor(rec);
   taxFormClientId = currentClientId; taxFormRef = currentFormData;
@@ -1474,6 +1477,7 @@ async function openTaxStep(view) {
       editIntake: sectionId => goToIntakeSection(sectionId),
       openDetail: (scenario, block) => openTaxDetail(scenario, block),
       clientName: currentClientName,
+      yearsSummary: yearsSummaryFor(mod),
       view: v,
       onView: syncTaxViewBtn,
       print: printTax1040,
@@ -1511,6 +1515,30 @@ async function openTaxDetail(scenario, block) {
     console.error('Tax detail failed:', e);
     toast('Could not open detailed results.');
   }
+}
+
+// Every plan year's figures for the tax page's Plan years card (null for a one-year client). Closed years
+// use their saved figures; other open years are calculated once here; the year on screen is passed in live.
+function yearsSummaryFor(mod) {
+  const id = currentClientId, rec = taxRecCache && String(taxRecCache.id) === String(id) ? taxRecCache : null;
+  const {years} = clientYears(id);
+  if (!rec || years.length < 2) return null;
+  const y0 = activeYear(id), snaps = isObj(rec.form_data && rec.form_data.__snapshots) ? rec.form_data.__snapshots : {};
+  const fromSnap = s => !s || !s.income ? {liability: 0, savings: null, names: []}
+    : {liability: s.liability, savings: s.plan ? s.plan.savings : null, names: s.plan ? s.plan.names : []};
+  const others = {};
+  for (const y of years) {
+    if (y === y0) continue;
+    try {
+      if (yearClosed(id, y)) others[y] = {closed: true, ...fromSnap(snaps[y])};
+      else others[y] = {closed: false, ...fromSnap(mod.yearSnapshot(taxPageData(yearAnswers(rec, y), id, y), currentClientName, {drafts: false}))};
+    } catch(e) { console.error('plan year summary failed for', y, e); others[y] = {closed: yearClosed(id, y), liability: 0, savings: null, names: []}; }
+  }
+  return f => years.map(y => {
+    if (y !== y0) return {year: y, ...others[y]};
+    try { return {year: y, closed: false, ...fromSnap(mod.yearSnapshot(f, currentClientName, {drafts: false}))}; }
+    catch(e) { return {year: y, closed: false, liability: 0, savings: null, names: []}; }
+  });
 }
 
 async function openClosedTaxYear() {
@@ -1585,6 +1613,21 @@ function taxFormData(fd, clientId, year) {
   out.__planYear = year ?? activeYear(clientId);
   return out;
 }
+// Every plan year in the summary (clients with more than one year), labelled by year.
+function planYearsSummaryHTML(email, font, e) {
+  const key = currentClientId + ':' + activeYear();
+  if (!exportYearsRows || exportYearsRows.key !== key || exportYearsRows.rows.length < 2) return '';
+  const cell = 'padding:5px 8px;border-bottom:1px solid #f0ede6;font-size:12px;font-family:'+font+';';
+  let total = 0;
+  const rows = exportYearsRows.rows.map(r => {
+    if (r.savings !== null && r.savings !== undefined) total += r.savings;
+    return '<tr><td style="'+cell+'color:#1a1a18;">'+r.year+(r.closed ? ' (closed)' : '')+'</td><td style="'+cell+'color:#555;">'+e((r.names || []).join(' + ') || '—')+'</td>'
+      +'<td style="'+cell+'text-align:right;font-weight:600;color:#1a7a3c;">'+(r.savings === null || r.savings === undefined ? '—' : fmtUSD(r.savings))+'</td></tr>';
+  }).join('');
+  return '<div style="font-size:12px;font-weight:600;color:#0f2535;font-family:'+font+';margin:12px 0 4px;">Plan years</div>'
+    +'<table style="width:100%;border-collapse:collapse;"><tbody>'+rows
+    +'<tr><td style="'+cell+'font-weight:600;">Total</td><td style="'+cell+'"></td><td style="'+cell+'text-align:right;font-weight:600;color:#1a7a3c;">'+fmtUSD(total)+'</td></tr></tbody></table>';
+}
 // A closed year's summary comes from the figures saved when it was closed.
 let closedSummaryCache = null;   // {key, value}
 function closedYearSummary() {
@@ -1592,11 +1635,20 @@ function closedYearSummary() {
   if (closedSummaryCache && closedSummaryCache.key === key) return closedSummaryCache.value;
   return null;
 }
+let exportYearsRows = null;   // {key, rows}: every plan year's figures for the summary (clients with 2+ years)
 async function loadClosedYearSummary() {
   const id = currentClientId, y = activeYear(id), key = id + ':' + y;
   closedSummaryCache = {key, value: null};
-  if (!yearClosed(id, y)) return;
+  exportYearsRows = null;
   const rec = await dbGet(TBL_CLIENTS, id);
+  if (rec && clientYears(id).years.length > 1 && taxModule) {
+    try {
+      taxRecCache = rec;
+      const fn = yearsSummaryFor(taxModule);
+      if (fn) exportYearsRows = {key, rows: fn(taxPageData(yearAnswers(rec, y), id, y))};
+    } catch(e) { console.error('plan years summary failed:', e); }
+  }
+  if (!yearClosed(id, y)) return;
   const snap = rec && isObj(rec.form_data && rec.form_data.__snapshots) ? rec.form_data.__snapshots[y] : null;
   if (!snap || !snap.income || !snap.plan) return;
   const p = snap.plan, liab = p.baseline || snap.liability;
@@ -1638,7 +1690,7 @@ function buildTaxSummaryHTML(email, include) {
     +(t.best ? ' · Best: '+e(t.best.label)+' saves '+fmtUSD(t.best.savings)+' ('+fmtPct(t.best.pct)+')' : '')+'</div>'
     +(t.plan ? '<div style="font-size:12px;color:#0f2535;font-family:'+font+';margin-bottom:8px;"><b>'+(t.plan.custom ? 'Selected' : 'Recommended')+' plan:</b> '+e(t.plan.label)+' saves '+fmtUSD(t.plan.savings)+' ('+fmtPct(t.plan.pct)+'), computed together</div>' : '')
     +'<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:#f7f4ef;">'+head('Strategy')+head('Tax liability')+head('Savings')+head('% of liability')+'</tr></thead><tbody>'+rows+'</tbody></table>'
-    +extra+tips
+    +extra+tips+planYearsSummaryHTML(email, font, e)
     +'<div style="font-size:10px;color:#aaa;font-family:'+font+';margin-top:6px;">PFO Tax Strategy Calculator method, '+(t.modelYear || 2026)+' federal rates. Estimates for discussion, not tax advice.</div></div>';
 }
 async function goToIntakeSection(sectionId) {
@@ -2385,7 +2437,9 @@ function implementedCardHTML(y, from, info, fd) {
     <div class="imp-cf-head">Carryforwards into ${y} <span>from the ${from} return</span>${usePlan}</div>
     <div class="imp-cf-grid">${cfInputs}</div></div>`;
 }
-let impTimer = null;
+let impTimer = null, impPending = null;   // a typed amount / carryforward not saved yet
+function queueImp(fn, ms) { clearTimeout(impTimer); impPending = fn; impTimer = setTimeout(() => { impPending = null; fn(); }, ms); }
+async function flushImp() { clearTimeout(impTimer); const fn = impPending; impPending = null; if (fn) await fn(); }
 function saveCarryforwards() {
   const y = activeYear(), from = reviewPrev ? reviewPrev.year : y - 1, cf = {from};
   document.querySelectorAll('#review-root [data-cf]').forEach(el => { cf[el.dataset.cf] = parseFloat(String(el.value).replace(/[^0-9.-]/g, '')) || 0; });
@@ -2409,12 +2463,13 @@ async function saveImplemented(key, patch) {
 document.getElementById('review-root').addEventListener('input', e => {
   if (yearLocked()) return;
   const a = e.target.closest('[data-imp-amount]');
-  if (a) { clearTimeout(impTimer); impTimer = setTimeout(() => saveImplemented(a.dataset.impAmount, {status: 'changed', amount: parseFloat(String(a.value).replace(/[^0-9.-]/g, '')) || 0}), 700); return; }
-  if (e.target.closest('[data-cf]')) { clearTimeout(impTimer); impTimer = setTimeout(saveCarryforwards, 500); }
+  if (a) { const key = a.dataset.impAmount, amount = parseFloat(String(a.value).replace(/[^0-9.-]/g, '')) || 0; queueImp(() => saveImplemented(key, {status: 'changed', amount}), 700); return; }
+  if (e.target.closest('[data-cf]')) queueImp(saveCarryforwards, 500);
 });
 document.getElementById('review-root').addEventListener('click', async e => {
   const b = e.target.closest('[data-imp]');
   if (b && !yearLocked()) {
+    await flushImp();   // a typed amount or carryforward first, before the card redraws
     await saveImplemented(b.dataset.imp, {status: b.dataset.impStatus});
     renderReview();
     const inp = document.querySelector(`#review-root [data-imp-amount="${b.dataset.imp}"]`);
@@ -2422,6 +2477,7 @@ document.getElementById('review-root').addEventListener('click', async e => {
     return;
   }
   if (e.target.closest('[data-cf-use]') && !yearLocked()) {
+    await flushImp();
     const planned = (reviewPlan && reviewPlan.carryforwards) || {};
     currentFormData.__tax = {...(currentFormData.__tax || {}), carryforwards: {from: reviewPrev.year, ...Object.fromEntries(CF_FIELDS.map(([k]) => [k, Math.round(+planned[k] || 0)]))}};
     autosave(); renderReview();
@@ -2430,6 +2486,7 @@ document.getElementById('review-root').addEventListener('click', async e => {
 document.getElementById('review-root').addEventListener('click', async e => {
   const id = currentClientId, y = activeYear(id);
   if (!id || yearLocked()) return;
+  if (e.target.closest('[data-rv-same],[data-rv-edit],[data-rv-drop],[data-rv-done]')) await flushImp();
   const info = yearInfoOf(id, y), st = {...((info.review && typeof info.review === 'object') ? info.review : {})};
   const same = e.target.closest('[data-rv-same]'), edit = e.target.closest('[data-rv-edit]');
   if (same || edit || e.target.closest('[data-rv-allsame]')) {
