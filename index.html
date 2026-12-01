@@ -1115,8 +1115,24 @@ function formFor(rec, year) {
   if (!rec) return trackForm({});
   const y = year ?? activeYear(rec.id);
   const fd = trackForm(yearAnswers(rec, y));
-  formYears.set(fd, {id: String(rec.id), year: y});
+  formYears.set(fd, {id: String(rec.id), year: y, first: y === yearsFromRecord(rec).origin});
   return fd;
+}
+// Change a plan year's status fields (form_data.__yearInfo[year]), merged with the saved record and queued
+// behind this window's answer saves. Returns false if it could not be saved.
+function saveYearInfo(id, year, patch) {
+  const job = saveChain.then(async () => {
+    let remoteAll;
+    try { remoteAll = await fetchSavedFormData(id); }
+    catch(e) { console.error('year info: could not read saved record:', e?.message || e); toast('Save failed (connection?) — please try again.'); return false; }
+    const info = isObj(remoteAll.__yearInfo) ? {...remoteAll.__yearInfo} : {};
+    info[year] = {...(isObj(info[year]) ? info[year] : {}), ...patch};
+    const ok = await dbUpdate(TBL_CLIENTS, id, {form_data: {...remoteAll, __yearInfo: info}});
+    if (ok) await dbGet(TBL_CLIENTS, id);   // refreshes this window's view of the client's years
+    return ok;
+  });
+  saveChain = job.catch(() => {});
+  return job;
 }
 // Whether a client's answers for a year are complete (first year: the client row's form_status).
 function yearFormComplete(rec, y) {
@@ -2814,14 +2830,22 @@ async function saveClientForm(id, fd, extra, pull) {
   // form_data.__years[year]. A closed year is never written (it may have been closed in another window).
   const remoteInfo = isObj(remoteAll.__yearInfo) ? remoteAll.__yearInfo : {};
   const origin = Number.isInteger(+remoteInfo.origin) && +remoteInfo.origin > 2000 ? +remoteInfo.origin : clientYears(id).origin;
-  const year = tag ? tag.year : origin;
+  // Whether these are the first year's answers was decided when they were loaded (never re-derived here,
+  // so a changed origin can't send them elsewhere). A later year must still exist in the saved record.
+  const first = tag ? tag.first : true;
+  const year = first ? origin : tag.year;
+  if (!first && !(isObj(remoteAll.__years) && isObj(remoteAll.__years[year]))) {
+    console.error('save: plan year', year, 'is not in the saved record');
+    if (fd === currentFormData) toast('This change was not saved: the ' + year + ' plan year was not found. Reload the client.');
+    return;
+  }
   if (remoteInfo[year] && remoteInfo[year].status === 'closed') {
     if (fd === currentFormData) toast(year + ' is closed, so this change was not saved. Reopen ' + year + ' to edit it.');
     return;
   }
-  const remote = year === origin ? stripYearKeys(remoteAll) : (isObj(remoteAll.__years) && isObj(remoteAll.__years[year]) ? remoteAll.__years[year] : {});
+  const remote = first ? stripYearKeys(remoteAll) : remoteAll.__years[year];
   const merged = merge3(base, mine, remote) || {};
-  const full = year === origin
+  const full = first
     ? {...merged, ...Object.fromEntries(YEAR_KEYS.filter(k => k in remoteAll).map(k => [k, remoteAll[k]]))}
     : {...remoteAll, __years: {...(isObj(remoteAll.__years) ? remoteAll.__years : {}), [year]: merged}};
   const ok = await dbUpdate(TBL_CLIENTS, id, {form_data: full, ...(extra || {})});
@@ -2917,8 +2941,8 @@ const BACKUP_PREFIX = 'pfo_formbackup_', BACKUP_VERSIONS = 15;
 function backupFormLocally(id, fd, year) {
   try {
     // Later plan years are kept apart from the first year's answers.
-    const y = year ?? (formYears.get(fd) || {}).year;
-    const key = BACKUP_PREFIX + id + (y && y !== clientYears(id).origin ? '_' + y : ''), json = JSON.stringify(fd || {});
+    const tag = formYears.get(fd) || {}, y = year ?? tag.year;
+    const key = BACKUP_PREFIX + id + (y && !tag.first && y !== clientYears(id).origin ? '_' + y : ''), json = JSON.stringify(fd || {});
     let list = []; try { list = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
     if (list.length && JSON.stringify(list[list.length - 1].fd) === json) return;
     list.push({at: new Date().toISOString(), by: staffName || '', fd: JSON.parse(json)});
@@ -3804,7 +3828,9 @@ function triggerCond(fid, val) {
 }
 
 async function cfSubmit() {
-  await flushSave({form_status:'complete'});
+  const tag = formYears.get(currentFormData);
+  if (tag && !tag.first) { await flushSave(); await saveYearInfo(currentClientId, tag.year, {formComplete: true}); }
+  else await flushSave({form_status:'complete'});
   pSessionComplete = true;
   goDirectToPrioritizer(currentClientId);
 }
