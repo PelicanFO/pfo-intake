@@ -1650,10 +1650,17 @@ async function loadClosedYearSummary() {
   }
   if (!yearClosed(id, y)) return;
   const snap = rec && isObj(rec.form_data && rec.form_data.__snapshots) ? rec.form_data.__snapshots[y] : null;
-  if (!snap || !snap.income || !snap.plan) return;
+  if (!snap || !snap.income) return;
+  if (!snap.plan) {   // nothing was selected: the recommended plan, as the page showed it
+    const rs = snap.recommended || {}, liab = snap.liability;
+    closedSummaryCache.value = {taxYear: snap.taxYear, modelYear: snap.modelYear, liability: liab,
+      plan: rs.names && rs.names.length ? {label: rs.names.join(' + '), savings: rs.savings, pct: rs.savings / Math.max(1, liab), custom: false} : null,
+      strategies: [], best: null, scenarios: [], suggestions: []};
+    return;
+  }
   const p = snap.plan, liab = p.baseline || snap.liability;
   closedSummaryCache.value = {taxYear: snap.taxYear, modelYear: snap.modelYear, liability: liab,
-    plan: {label: p.names.join(' + '), savings: p.savings, pct: p.savings / Math.max(1, liab), custom: true},
+    plan: {label: p.names.join(' + '), savings: p.savings, pct: p.savings / Math.max(1, liab), custom: snap.mode === 'custom'},
     strategies: p.parts.filter(x => x.savings !== null).map(x => ({group: 'Plan', label: x.label, savings: x.savings, liabilityAfter: null})),
     best: null, scenarios: [], suggestions: []};
 }
@@ -2031,9 +2038,10 @@ function updateClientFormDataNow(id, fn) {
 }
 // Change a plan year's status fields (form_data.__yearInfo[year]). The first year is pinned as origin.
 const yearInfoSeq = new Map();   // "id:year" -> number of the latest status change from this window
-async function saveYearInfo(id, year, patch) {
+async function saveYearInfo(id, year, patchIn) {
   const origin = clientYears(id).origin;
-  const seqKey = id + ':' + year, seq = (yearInfoSeq.get(seqKey) || 0) + 1;
+  const at = Date.now(), patch = {...patchIn, updatedAt: at};
+  const seqKey = id + ':' + year + ':' + Object.keys(patchIn).sort().join(','), seq = (yearInfoSeq.get(seqKey) || 0) + 1;
   yearInfoSeq.set(seqKey, seq);
   const r = await updateClientFormData(id, fd => {
     const info = isObj(fd.__yearInfo) ? {...fd.__yearInfo} : {};
@@ -2041,7 +2049,8 @@ async function saveYearInfo(id, year, patch) {
     info[year] = {...(isObj(info[year]) ? info[year] : {}), ...patch};
     return {...fd, __yearInfo: info};
   }, fd => yearInfoSeq.get(seqKey) !== seq   // a later change from this window supersedes this one
-    || (isObj(fd.__yearInfo) && isObj(fd.__yearInfo[year]) && Object.entries(patch).every(([k, v]) => jsonEq(fd.__yearInfo[year][k], v))));
+    || (isObj(fd.__yearInfo) && isObj(fd.__yearInfo[year]) && +fd.__yearInfo[year].updatedAt > at)   // a newer change elsewhere
+    || (isObj(fd.__yearInfo) && isObj(fd.__yearInfo[year]) && Object.entries(patchIn).every(([k, v]) => jsonEq(fd.__yearInfo[year][k], v))));
   return r === 'saved';
 }
 
@@ -2262,14 +2271,16 @@ async function confirmCloseYear(id, y) {
     snap = mod.yearSnapshot(taxPageData(yearAnswers(rec, y), id, y), rec.client_name || currentClientName);
   } catch(e) { console.error('year snapshot failed:', e); toast(`Could not save the ${y} tax figures, so ${y} was not closed.`); return; }
   const origin = clientYears(id).origin;
-  const seqKey = id + ':' + y, seq = (yearInfoSeq.get(seqKey) || 0) + 1;
+  const seqKey = id + ':' + y + ':status', seq = (yearInfoSeq.get(seqKey) || 0) + 1, closeAt = Date.now();
   yearInfoSeq.set(seqKey, seq);
   const r = await updateClientFormData(id, fd => {
     const info = isObj(fd.__yearInfo) ? {...fd.__yearInfo} : {};
     if (!info.origin) info.origin = origin;
-    info[y] = {...(isObj(info[y]) ? info[y] : {}), status: 'closed', closedAt: Date.now(), closedBy: staffName || '', version: APP_VERSION};
+    info[y] = {...(isObj(info[y]) ? info[y] : {}), status: 'closed', closedAt: closeAt, updatedAt: closeAt, closedBy: staffName || '', version: APP_VERSION};
     return {...fd, __yearInfo: info, __snapshots: {...(isObj(fd.__snapshots) ? fd.__snapshots : {}), [y]: snap}};
-  }, fd => yearInfoSeq.get(seqKey) !== seq || (isObj(fd.__yearInfo) && isObj(fd.__yearInfo[y]) && fd.__yearInfo[y].status === 'closed' && isObj(fd.__snapshots) && !!fd.__snapshots[y]));
+  }, fd => yearInfoSeq.get(seqKey) !== seq
+    || (isObj(fd.__yearInfo) && isObj(fd.__yearInfo[y]) && +fd.__yearInfo[y].updatedAt > closeAt)   // reopened (or changed) elsewhere since
+    || (isObj(fd.__yearInfo) && isObj(fd.__yearInfo[y]) && fd.__yearInfo[y].status === 'closed' && isObj(fd.__snapshots) && !!fd.__snapshots[y]));
   if (r !== 'saved') return;
   toast(`${y} closed.`);
   if (String(currentClientId) === String(id)) { resetYearState(); await openYearStage(stageOfView(currentView)); }
@@ -2283,6 +2294,7 @@ async function confirmReopenYear(id, y) {
     ok: `Reopen ${y}`,
   });
   if (!res) return;
+  yearInfoSeq.set(id + ':' + y + ':status', (yearInfoSeq.get(id + ':' + y + ':status') || 0) + 1);   // supersedes a pending close check
   if (!(await saveYearInfo(id, y, {status: 'open', reopenedAt: Date.now(), reopenedBy: staffName || ''}))) return;
   toast(`${y} reopened.`);
   if (String(currentClientId) === String(id)) { resetYearState(); await openYearStage(stageOfView(currentView)); }
@@ -2437,34 +2449,57 @@ function implementedCardHTML(y, from, info, fd) {
     <div class="imp-cf-head">Carryforwards into ${y} <span>from the ${from} return</span>${usePlan}</div>
     <div class="imp-cf-grid">${cfInputs}</div></div>`;
 }
-let impTimer = null, impPending = null;   // a typed amount / carryforward not saved yet
-function queueImp(fn, ms) { clearTimeout(impTimer); impPending = fn; impTimer = setTimeout(() => { impPending = null; fn(); }, ms); }
-async function flushImp() { clearTimeout(impTimer); const fn = impPending; impPending = null; if (fn) await fn(); }
+const impPending = new Map();   // key -> {timer, fn}: typed amounts / carryforwards not saved yet (one per field)
+function queueImp(key, fn, ms) {
+  const old = impPending.get(key); if (old) clearTimeout(old.timer);
+  impPending.set(key, {fn, timer: setTimeout(() => { impPending.delete(key); fn(); }, ms)});
+}
+async function flushImp() {
+  const list = [...impPending.values()]; impPending.clear();
+  for (const x of list) { clearTimeout(x.timer); await x.fn(); }
+}
 function saveCarryforwards() {
   const y = activeYear(), from = reviewPrev ? reviewPrev.year : y - 1, cf = {from};
   document.querySelectorAll('#review-root [data-cf]').forEach(el => { cf[el.dataset.cf] = parseFloat(String(el.value).replace(/[^0-9.-]/g, '')) || 0; });
   currentFormData.__tax = {...(currentFormData.__tax || {}), carryforwards: cf};
   autosave();
 }
-async function saveImplemented(key, patch) {
-  const id = currentClientId, y = activeYear(id);
-  if (!id || yearLocked() || !reviewPrev) return;
-  const info = yearInfoOf(id, y), imp = {...(isObj(info.implemented) ? info.implemented : {})};
-  imp[key] = {...(imp[key] || {}), ...patch};
-  if (imp[key].status !== 'changed') delete imp[key].amount;
-  if (!(await saveYearInfo(id, y, {implemented: imp}))) return;
-  // What it means for this year: ongoing strategies selected again, LEAP tranches and history recorded.
+let impChain = Promise.resolve();
+function saveImplemented(key, patch) {   // one at a time, so quick clicks can't drop an answer
+  const job = impChain.then(() => saveImplementedNow(key, patch));
+  impChain = job.catch(() => {});
+  return job;
+}
+async function saveImplementedNow(key, patch) {
+  const id = currentClientId, y = activeYear(id), fd = currentFormData, prev = reviewPrev, plan = reviewPlan;
+  if (!id || yearLocked() || !prev || currentView !== 'review') return;
+  // Merge this row's answer into the answers as saved now (not this window's copy).
+  let imp = null;
+  const r = await updateClientFormData(id, all => {
+    const info = isObj(all.__yearInfo) ? {...all.__yearInfo} : {};
+    const yi = isObj(info[y]) ? {...info[y]} : {};
+    if (yi.status === 'closed') return null;
+    imp = {...(isObj(yi.implemented) ? yi.implemented : {})};
+    imp[key] = {...(imp[key] || {}), ...patch};
+    if (imp[key].status !== 'changed' || imp[key].amount === null) delete imp[key].amount;
+    yi.implemented = imp;
+    info[y] = yi;
+    return {...all, __yearInfo: info};
+  });
+  if (r !== 'saved' || !imp) return;
+  // Still on the same client and year? Then apply what this answer means for this year.
+  if (fd !== currentFormData || String(currentClientId) !== String(id) || activeYear(id) !== y) return;
   try {
     const mod = await loadTaxModule();
-    currentFormData.__tax = mod.applyOutcomes(currentFormData.__tax || {}, (reviewPlan && reviewPlan.parts) || [], imp, reviewPrev.year);
+    currentFormData.__tax = mod.applyOutcomes(currentFormData.__tax || {}, (plan && plan.parts) || [], imp, prev.year, key);
     autosave();
   } catch(e) { console.error('applying implemented strategies failed:', e); }
 }
 document.getElementById('review-root').addEventListener('input', e => {
   if (yearLocked()) return;
   const a = e.target.closest('[data-imp-amount]');
-  if (a) { const key = a.dataset.impAmount, amount = parseFloat(String(a.value).replace(/[^0-9.-]/g, '')) || 0; queueImp(() => saveImplemented(key, {status: 'changed', amount}), 700); return; }
-  if (e.target.closest('[data-cf]')) queueImp(saveCarryforwards, 500);
+  if (a) { const key = a.dataset.impAmount, raw = String(a.value).replace(/[^0-9.-]/g, ''), amount = raw === '' ? null : (parseFloat(raw) || 0); queueImp('amt:' + key, () => saveImplemented(key, {status: 'changed', amount}), 700); return; }
+  if (e.target.closest('[data-cf]')) queueImp('cf', saveCarryforwards, 500);
 });
 document.getElementById('review-root').addEventListener('click', async e => {
   const b = e.target.closest('[data-imp]');
@@ -5034,7 +5069,7 @@ async function runAnalysis(clientId) {
 }
 
 async function saveAIItems(cid, year) {
-  if (yearClosed(cid, year ?? activeYear(cid))) return;
+  if (await yearClosedNow(cid, year ?? activeYear(cid))) return;
   const existing = await getIntakeForClient(cid, year);
   if (existing) {
     trackIntake(existing);
@@ -5320,8 +5355,14 @@ function addPItem() {
 
 // Save the priorities record (items, AI suggestions, a copy of the answers). includePlan: also save an
 // in-memory plan when none is saved yet. Returns the saved values (merged with other windows).
+// Whether a year is closed in the saved record right now (another window may have closed it).
+async function yearClosedNow(id, y) {
+  if (yearClosed(id, y)) return true;
+  try { const f = await fetchSavedFormData(id); return !!(isObj(f.__yearInfo) && isObj(f.__yearInfo[y]) && f.__yearInfo[y].status === 'closed'); }
+  catch(e) { return false; }
+}
 async function savePrioritiesRecord(includePlan) {
-  if (yearLocked() && !pCurrentId) return null;   // a closed year never gets a new priorities row
+  if (!pCurrentId && await yearClosedNow(currentClientId, activeYear())) return null;   // a closed year never gets a new priorities row
   const fd = intakeAnswersCopy(pClientFormData, pCurrentId);
   if (includePlan && hasPlanItems(planData)) fd.__plan_data = planData;
   const meta = {client_id:String(currentClientId), client_name:currentClientName, staff_name:staffName, saved_at:Date.now()};

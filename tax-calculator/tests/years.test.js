@@ -165,3 +165,31 @@ suite('Plan years: what was implemented last year shapes the new year', (t) => {
   t.equal(rolled.leapTranches.length, 1, 'tranches carry into later years');
   t.equal(rolled.history.length, 1, 'history carries into later years');
 });
+
+suite('Plan years: answers never override the advisor\'s own choices', (t) => {
+  const parts = [{ key: 'db', label: 'OBP', amount: 200000 }, { key: 'augusta', label: 'Augusta', amount: 40000 }, { key: 'leap', label: 'LEAP', amount: 100000, account: 60000, k1: 800000 }];
+  // "Different amount" picked but no amount typed yet: nothing is selected or recorded.
+  const blank = applyOutcomes({}, parts, { db: { status: 'changed' } }, 2026, 'db');
+  t.equal(blank.plan, undefined, 'no amount yet: selection untouched (OBP not selected)');
+  t.equal(blank.dbContribution, undefined, 'no amount yet: no $0 contribution');
+  t.equal(blank.history, undefined, 'no amount yet: no history row');
+  // Advisor already chose Augusta for this year; answering "not implemented" for last year leaves it on.
+  const own = applyOutcomes({ plan: { db: false, augusta: true, adv: [] } }, parts, { augusta: { status: 'not' } }, 2026, 'augusta');
+  t.equal(own.plan.augusta, true, 'advisor\'s own selection kept');
+  // OBP set from an answer, then the advisor types a new contribution; answering LEAP leaves it.
+  let tx = applyOutcomes({}, parts, { db: { status: 'done' } }, 2026, 'db');
+  tx = { ...tx, dbContribution: 250000 };
+  tx = applyOutcomes(tx, parts, { db: { status: 'done' }, leap: { status: 'done' } }, 2026, 'leap');
+  t.equal(tx.dbContribution, 250000, 'a later row\'s answer keeps the advisor\'s contribution');
+  t.equal(tx.leapTranches.length, 1, 'LEAP recorded');
+  // Turning OBP off again only removes what the answer added.
+  const off = applyOutcomes(applyOutcomes({}, parts, { db: { status: 'done' } }, 2026, 'db'), parts, { db: { status: 'not' } }, 2026, 'db');
+  t.equal(off.plan.db, false, 'answer changed to not: selection removed');
+  t.equal(off.dbContribution, undefined, 'answer changed to not: the amount it set removed');
+});
+
+suite('Plan years: an NOL not used this year carries on', (t) => {
+  const a = analyze({ filing_status: 'Married filing jointly', state: 'Texas', cy_w2_income: '200,000', __planYear: 2027, __tax: { taxYear: 'current', carryforwards: { nol: 1000000 } } });
+  const used = 0.8 * (200000 - 33200);
+  t.close(a.comparison.blocks.base.scenarios.none.return.carryforwards.nol, 1000000 - used, 0.01, 'unused NOL passed to next year');
+});

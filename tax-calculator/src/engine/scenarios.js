@@ -102,6 +102,7 @@ export function situationFor(model, blockId) {
     const gross = inc.w2 + inc.business + inc.stcg + inc.ltcg + inc.interest + inc.qualifiedDividends + inc.nonqualifiedDividends + inc.otherOrdinary;
     const cap = Math.max(0, 0.8 * (gross - T.standardDeduction[s.filingStatus]));
     const used = Math.min(+cf.nol, cap);
+    s.nolUnused = +cf.nol - used;   // carried on to next year
     if (used > 0) {
       s.income.otherOrdinary -= used;
       s.otherOrdinaryItems.push({ label: `Less net operating loss carryforward${cfFrom}`, amount: -used, calc: used < +cf.nol ? `limited to 80% of taxable income (of ${Math.round(+cf.nol).toLocaleString('en-US')} available)` : 'carried forward' });

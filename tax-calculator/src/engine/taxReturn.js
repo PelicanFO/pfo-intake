@@ -360,7 +360,7 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
     regularTax, ordinaryTax: ord.tax, capitalGainsTax: cg.tax, amt, creditAllowed, niit, nii, charitableDeduction: charitableAllowed, gifts, seTax, addlMedicare, halfSe,
     netST, netLT, capLossDeduction, capLossCarry, allowedLoss, saltAllowed, standard, limitReduction, charitableCarry, netEarnings,
     state, totals,
-    carryforwards: { credit: creditCarry, nol: eblDisallowed, charitable: charitableCarry, capitalLoss: capLossCarry },
+    carryforwards: { credit: creditCarry, nol: eblDisallowed + (sit.nolUnused || 0), charitable: charitableCarry, capitalLoss: capLossCarry },
     ledger: ledger ? L : null,
   };
 }

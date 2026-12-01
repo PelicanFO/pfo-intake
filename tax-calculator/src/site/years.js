@@ -107,10 +107,10 @@ export function nextPlanYear(years, calendarYear) {
 export const ONGOING = ['db', 'augusta', 'payroll', 'roth'];
 export const OUTCOME_LABEL = { done: 'Implemented', changed: 'Different amount', not: 'Not implemented' };
 
-/** The amount actually implemented for a planned part, or null when it wasn't implemented / not answered. */
+/** The amount actually implemented for a planned part, or null when it wasn't implemented / not answered yet. */
 export function actualAmount(part, outcome) {
   if (!outcome || outcome.status === 'not') return null;
-  if (outcome.status === 'changed') return Math.max(0, num(outcome.amount));
+  if (outcome.status === 'changed') return outcome.amount === undefined || outcome.amount === null || outcome.amount === '' ? null : Math.max(0, num(outcome.amount));
   if (outcome.status === 'done') return part && part.amount !== null && part.amount !== undefined ? +part.amount : 0;
   return null;
 }
@@ -118,27 +118,33 @@ export function actualAmount(part, outcome) {
 /**
  * The new year's tax settings after recording what was implemented in fromYear.
  * parts: last year's plan parts ([{ key, amount, account, k1 }]); outcomes: { [key]: { status, amount } }.
- * Re-applying with different answers replaces what an earlier answer added (nothing is duplicated).
+ * onlyKey: the row just answered — only its selection / amount is changed, so the advisor's own choices
+ * for other strategies stay. A selection is only turned off again if an answer turned it on
+ * (tax.outcomeSel), and the Owner's Benefit Plan amount only if it is still the amount an answer set.
+ * LEAP tranches and the history are rebuilt from all the answers (nothing is duplicated).
  */
-export function applyOutcomes(taxIn, parts, outcomes, fromYear) {
+export function applyOutcomes(taxIn, parts, outcomes, fromYear, onlyKey = null) {
   const tax = clone(taxIn || {});
   const by = Object.fromEntries((parts || []).map((p) => [p.key, p]));
-  const plan = { ded: false, db: false, augusta: false, payroll: false, roth: false, adv: [], ...(tax.plan || {}) };
-  plan.adv = Array.isArray(plan.adv) ? [...plan.adv] : [];
-  let touched = false;
+  const sel = { ...(tax.outcomeSel || {}) };
+  let plan = null;
   for (const k of ONGOING) {
-    if (!by[k]) continue;
-    const st = outcomes && outcomes[k] && outcomes[k].status;
-    if (!st) continue;
-    plan[k] = st !== 'not';
-    touched = true;
+    if (!by[k] || (onlyKey && k !== onlyKey)) continue;
+    const o = outcomes && outcomes[k];
+    if (!o || !o.status) continue;
+    const on = o.status === 'done' || (o.status === 'changed' && actualAmount(by[k], o) !== null);
+    const edit = () => { if (!plan) { plan = { ded: false, db: false, augusta: false, payroll: false, roth: false, adv: [], ...(tax.plan || {}) }; plan.adv = Array.isArray(plan.adv) ? [...plan.adv] : []; } return plan; };
+    const cur = (plan || tax.plan || {})[k];
+    if (on) { if (!cur) { sel[k] = true; edit()[k] = true; } }
+    else if (o.status === 'not' && sel[k]) { edit()[k] = false; delete sel[k]; }
+    if (k === 'db') {
+      const amt = actualAmount(by.db, o);
+      if (amt !== null) { tax.dbContribution = amt; tax.dbFromOutcome = amt; }
+      else if (o.status === 'not' && tax.dbFromOutcome !== undefined && tax.dbContribution === tax.dbFromOutcome) { delete tax.dbContribution; delete tax.dbFromOutcome; }
+    }
   }
-  if (touched) tax.plan = plan;
-  const db = actualAmount(by.db, outcomes && outcomes.db);
-  if (db !== null) tax.dbContribution = db;
-  else if (outcomes && outcomes.db && outcomes.db.status === 'not' && tax.dbContribution !== undefined && tax.dbFromOutcome) delete tax.dbContribution;
-  tax.dbFromOutcome = db !== null || undefined;
-  if (tax.dbFromOutcome === undefined) delete tax.dbFromOutcome;
+  if (plan) tax.plan = plan;
+  if (Object.keys(sel).length) tax.outcomeSel = sel; else delete tax.outcomeSel;
 
   // LEAP tranches: replace this year's entry.
   const tranches = (Array.isArray(tax.leapTranches) ? tax.leapTranches : []).filter((t) => t.year !== fromYear);
