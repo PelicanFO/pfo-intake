@@ -179,7 +179,7 @@ export function familyPayroll(fd, model, saved = {}) {
     : `7.65% employee + 7.65% employer (FICA applies at any age in ${entity.kind === 'scorp' ? 'an S corp' : entity.kind === 'ccorp' ? 'a C corp' : 'a ' + entity.label})`;
   return { ...base, applies: savings > 0.5, why: savings > 0.5 ? '' : 'Payroll taxes outweigh the tax saved.', wages, deduction, before, after, taxSaved, employerTax, employeeTax, childTax, savings, perChild,
     lines: [
-      ['Wages paid to children', `${count} × $${Math.round(wage).toLocaleString('en-US')}${base.wageDefault ? ' (2026 standard deduction)' : ''}`, wages],
+      ['Wages paid to children', `${count} × $${Math.round(wage).toLocaleString('en-US')}${base.wageDefault ? ` (${model.year} standard deduction)` : ''}`, wages],
       entity.kind === 'ccorp'
         ? ['Corporate tax saved', `21% × wages and employer payroll tax`, taxSaved]
         : ['Household tax saved', 'business income lowered by wages and employer payroll tax', taxSaved],

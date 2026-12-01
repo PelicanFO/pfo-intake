@@ -551,6 +551,7 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .tx-li-row .tx-input.tx-money input { padding-left: 20px; }
 .tx-li-row .tx-money::before { left: 8px; font-size: 13px; }
 .tx-doc-year { font-weight: 600; color: var(--navy); }
+.tx-doc-est { font-size: 11px; font-weight: 600; color: #7a5500; background: #fef3cd; border: 1px solid rgba(180,130,0,.2); border-radius: 99px; padding: 1px 8px; cursor: help; }
 .tx-draftbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .tx-draft-actions { display: flex; gap: 7px; flex-wrap: wrap; }
 .tx-draft-sheet { overflow-x: auto; padding-bottom: 8px; }
@@ -569,3 +570,8 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 /* Strategy details: the right-hand column sits below the sticky header bar. */
 #view-taxdetail .tx-aside { top: 68px; max-height: calc(100vh - 80px); }
 #view-taxdetail .txd-main > :first-child { margin-top: 0; }
+
+/* A closed plan year's saved figures */
+.tx-doc-closed { font-weight: 600; color: var(--text-muted); }
+.tx-snap-items .tx-sum-amt { color: var(--navy); }
+.tx-sum-amt.tx-neutral { color: var(--navy); }
