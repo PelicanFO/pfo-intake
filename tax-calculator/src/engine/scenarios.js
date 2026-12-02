@@ -86,28 +86,6 @@ export function situationFor(model, blockId) {
       default: break; // costs are paid out, not on the return
     }
   }
-  // Carryforwards from last year's return (plan years): each reduces this year's tax the way the item that
-  // created it did. A charitable carryforward joins the gifts after this year's (same 50% limit as the site's
-  // gift, within the 60% overall room); a capital-loss carryover nets against gains, then $3,000 of ordinary
-  // income; a business-credit carryforward joins the credits (same limit); a net operating loss is deducted
-  // up to 80% of taxable income (estimated here as income less the standard deduction).
-  const cf = p.carryforwards || {};
-  const cfFrom = cf.from ? ` from ${cf.from}` : '';
-  if (+cf.charitable > 0) s.charitable.push({ id: 'carry', carry: true, label: `Charitable carryforward${cfFrom}`, amount: +cf.charitable, limitPct: 0.5, calc: 'carried forward', source: 'IRC §170(d)' });
-  if (+cf.capitalLoss > 0) s.capitalLosses.push({ id: 'carry', label: `Capital loss carryover${cfFrom}`, amount: +cf.capitalLoss, calc: 'carried forward', source: 'IRC §1212(b)' });
-  if (+cf.credit > 0) s.credits.push({ id: 'carry', label: `Business credit carryforward${cfFrom}`, amount: +cf.credit, calc: 'carried forward' });
-  if (+cf.nol > 0) {
-    const T = federalTables(model.year);
-    const inc = s.income;
-    const gross = inc.w2 + inc.business + inc.stcg + inc.ltcg + inc.interest + inc.qualifiedDividends + inc.nonqualifiedDividends + inc.otherOrdinary;
-    const cap = Math.max(0, 0.8 * (gross - T.standardDeduction[s.filingStatus]));
-    const used = Math.min(+cf.nol, cap);
-    s.nolUnused = +cf.nol - used;   // carried on to next year
-    if (used > 0) {
-      s.income.otherOrdinary -= used;
-      s.otherOrdinaryItems.push({ label: `Less net operating loss carryforward${cfFrom}`, amount: -used, calc: used < +cf.nol ? `limited to 80% of taxable income (of ${Math.round(+cf.nol).toLocaleString('en-US')} available)` : 'carried forward' });
-    }
-  }
   s.propertyTax = +p.propertyTax || 0;
   s.otherItemized = (+p.otherItemized || 0) + itemized.reduce((t, x) => t + x, 0);
   s.businessType = p.businessType || 'passthrough';

@@ -16,15 +16,12 @@ import { defaultModel } from '../engine/model.js';
 import { ALL_OFF, normalizeRules } from '../engine/rules.js';
 import { computeReturn } from '../engine/taxReturn.js';
 import { STRATEGIES, defaultParams } from '../strategies/index.js';
-import { stateCodeFor, stateTables } from '../tables/states/index.js';
-import { federalTables } from '../tables/federal.js';
+import { stateCodeFor } from '../tables/states/index.js';
 import { money, pct } from '../engine/ledger.js';
 import { augustaRule, familyPayroll, FOUNDATIONAL_PARAMS, entityOf } from './foundational.js';
 import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_SCOPES, ITEM_KINDS, INCOME_KINDS, lineItemsOf, baseIncomeItems } from './plan.js';
 import { beforeAfter, short, investChart, realisticPath, lineChart } from './charts.js';
 import { form1040HTML, form1040Lines, FORM1040_CSS } from './form1040.js';
-import { trancheValue } from './years.js';
-export * from './years.js';
 
 export const SITE_RULES = {
   ...ALL_OFF, clampNegative: true, standardDeduction: true, stateStandardDeduction: true,
@@ -93,17 +90,13 @@ export function foundationResult(cmp, model, kind) {
 export const INCOME_FIELDS = ['w2_income', 'business_income', 'st_cap_gains', 'lt_cap_gains', 'interest_income', 'qualified_dividends', 'nonqualified_dividends', 'other_income', 'federal_tax_liability', 'state_tax_liability'];
 export const CURRENT_PREFIX = 'cy_';
 const PLAN_YEAR = defaultModel().year;
-// The tax year a plan is for: the client's plan year (fd.__planYear, passed in by the page and never
-// saved). First-year records from 2026 or before keep the 2026 year they have always been planned on.
-export const planYearOf = (fd = {}) => Math.max(PLAN_YEAR, Number.isInteger(+fd.__planYear) ? +fd.__planYear : 0);
 
 /** Which year's income the plan uses: { basis: 'current'|'prior', year, label, short, fallback }. */
 export function taxYearOf(fd = {}) {
-  const Y = planYearOf(fd);
   const wants = (fd.__tax || {}).taxYear === 'current';
   const hasCurrent = INCOME_FIELDS.slice(0, 8).some((k) => num(fd[CURRENT_PREFIX + k]) !== 0);
-  if (wants && hasCurrent) return { basis: 'current', year: Y, label: `${Y} tax year (current year)`, short: `${Y} tax year`, fallback: false };
-  const y = Y - 1;
+  if (wants && hasCurrent) return { basis: 'current', year: PLAN_YEAR, label: `${PLAN_YEAR} tax year (current year)`, short: `${PLAN_YEAR} tax year`, fallback: false };
+  const y = PLAN_YEAR - 1;
   return { basis: 'prior', year: y, label: `Prior tax year (${y} income)`, short: `Prior year (${y})`, fallback: wants };
 }
 
@@ -125,7 +118,6 @@ export function intakeToModel(fdIn = {}) {
   const notes = [];
   if (ty.fallback) notes.push({ text: `Current-year income not entered — using ${ty.year} income.`, section: 'income' });
   const m = defaultModel();
-  m.year = planYearOf(fdIn);
   const p = m.profile;
 
   let fs = FILING[fd.filing_status];
@@ -171,11 +163,6 @@ export function intakeToModel(fdIn = {}) {
   const wagesSaved = saved.qbiWages !== undefined && saved.qbiWages !== null && saved.qbiWages !== '';
   p.qbiWages = wagesSaved ? num(saved.qbiWages) : num(fd.biz_w2_wages) > 0 ? num(fd.biz_w2_wages) : null;
   if (incomeItems.length) p.extraItems = incomeItems;
-  // Carryforwards from last year's return (a later plan year, recorded in What changed?).
-  const cfw = saved.carryforwards;
-  if (cfw && ['charitable', 'capitalLoss', 'nol', 'credit'].some((k) => num(cfw[k]) > 0)) {
-    p.carryforwards = { from: cfw.from || null, charitable: num(cfw.charitable), capitalLoss: num(cfw.capitalLoss), nol: num(cfw.nol), credit: num(cfw.credit) };
-  }
   // Income buffer (v1.17.2): the share of income each strategy leaves un-offset. New clients are stamped
   // 10%; clients from before keep 0% (their figures don't change) unless it's set under Scenario options.
   m.incomeBuffer = incomeBufferOf(saved);
@@ -194,10 +181,7 @@ export function intakeToModel(fdIn = {}) {
   // 100% income offset, which over-sizes it once QBI and the standard deduction are counted).
   const fill12 = { film: { film: { offset: { fillToBracket: 0.12 } } } };
   m.sizing = { ...m.sizing, db: { ...fill12, ...(m.sizing.db || {}) }, roth: { ...fill12, ...(m.sizing.roth || {}) }, dbRoth: { ...fill12, ...(m.sizing.dbRoth || {}) } };
-  // Tax tables not yet published for the year: last year's indexed for inflation (labelled on the page).
-  let estimatedTables = false;
-  try { estimatedTables = federalTables(m.year).estimated ? 'federal' : stateTables(code, m.year, p.stateCustom).estimated ? 'state' : false; } catch (e) { /* reported by the engine */ }
-  return { model: m, notes, stateName, stateCode: code, stateRate, stateRateSource, income, qbi, taxYear: ty, estimatedTables };
+  return { model: m, notes, stateName, stateCode: code, stateRate, stateRateSource, income, qbi, taxYear: ty };
 }
 
 // ------------------------------------------------------------------ results
@@ -436,7 +420,6 @@ export function taxSummary(fd = {}) {
   const planNamesList = planNames(pSel);
   return {
     taxYear: a.taxYear,
-    modelYear: a.model.year,
     plan: planNamesList.length && (pPlan.savings > 0.5 || !useRec) ? { label: planNamesList.join(' + '), savings: pPlan.savings, pct: pPlan.savings / Math.max(1, pPlan.baseline), custom: P.mode === 'custom' } : null,
     liability: cmp.blocks.base.baseline,
     strategies: [
@@ -740,7 +723,7 @@ export function renderTaxStep(root, fd, handlers) {
     }
     const P = planFor(f);
     const tips = suggestions(f);
-    resultsEl.innerHTML = resultsHTML(P, tips, f) + earlierYearsHTML(f) + (handlers.yearsSummary ? planYearsHTML(handlers.yearsSummary(f), planYearOf(f)) : '');
+    resultsEl.innerHTML = resultsHTML(P, tips, f);
     builderEl.innerHTML = builderHTML(P, tips);
   };
   const drawOptions = () => { const f = effective(); optionsEl.innerHTML = optionsHTML(intakeToModel(f), f.__tax || {}, fd); };
@@ -930,7 +913,7 @@ function docHeadHTML(a, clientName) {
     <div class="tx-doc-top">
       <div><div class="tx-doc-eyebrow">Pelican Family Office</div>
         <h2 class="tx-doc-title">Tax Plan</h2>
-        <div class="tx-doc-meta">${clientName ? `<span>Prepared for <b>${esc(clientName)}</b></span>` : ''}<span>${esc(date)}</span><span class="tx-doc-year">${esc(a.taxYear.label)}</span>${a.estimatedTables ? `<span class="tx-doc-est" title="Official ${a.model.year} figures are not loaded yet: last year's amounts indexed for inflation">${a.estimatedTables === 'federal' ? `Estimated ${a.model.year} tax tables` : `Estimated ${a.model.year} ${esc(a.stateName)} deduction`}</span>` : ''}<span>${esc(FILING_LABEL[p.filingStatus])}</span><span>${esc(a.stateName)}</span></div></div>
+        <div class="tx-doc-meta">${clientName ? `<span>Prepared for <b>${esc(clientName)}</b></span>` : ''}<span>${esc(date)}</span><span class="tx-doc-year">${esc(a.taxYear.label)}</span><span>${esc(FILING_LABEL[p.filingStatus])}</span><span>${esc(a.stateName)}</span></div></div>
       <details class="tx-doc-profile"><summary>Inputs</summary>
         <div class="tx-chips">${profileChips(a)}</div>
         <button type="button" class="tx-link" data-tx-edit="income">Edit income</button>
@@ -1197,7 +1180,7 @@ function optionsHTML(built, saved, fd, { addScope = 'plan' } = {}) {
     aug.homeValue ? `Blank = estimated at 0.1% of the ${money(aug.homeValue)} home value (max $3,000).` : 'No home value in the intake; enter a rate.', 'tx-money');
   html += `<div class="tx-assume-title">Family Payroll</div>`;
   html += plain('payrollKids', 'Children employed', set('payrollKids') ? saved.payrollKids : '', String(pay.eligibleCount || 0), `Blank = children aged ${FOUNDATIONAL_PARAMS.childMinAge}–${FOUNDATIONAL_PARAMS.childMaxAge} in the intake.`);
-  html += plain('payrollWage', 'Wages per child', set('payrollWage') ? commas(saved.payrollWage) : '', commas(pay.stdSingle), `Blank = the ${built.model.year} standard deduction (${money(pay.stdSingle)}).`, 'tx-money');
+  html += plain('payrollWage', 'Wages per child', set('payrollWage') ? commas(saved.payrollWage) : '', commas(pay.stdSingle), `Blank = the 2026 standard deduction (${money(pay.stdSingle)}).`, 'tx-money');
   for (const s of Object.values(STRATEGIES).filter((x) => x.id !== 'solar')) {
     html += `<div class="tx-assume-title">${esc(s.name)}</div>`;
     for (const p of s.params) {
@@ -1642,162 +1625,4 @@ function draftsHTML(D) {
       <button type="button" class="btn btn-sm btn-primary" data-tx-draft-send>Send</button><span class="tx-draft-status"></span></div>` : ''}
     ${D.hasPlan ? '' : '<p class="tx-gsub">Select strategies to add a draft with the plan.</p>'}
     <div class="tx-draft-sheet">${cur.html}</div>`;
-}
-
-// ------------------------------------------------------------------ plan years: what a year planned, and closed years
-/**
- * The strategies in a plan with what each one involves this year (the amount to implement) and its share
- * of the savings: [{ key, label, amount, detail, savings }]. Keys: ded, db, augusta, payroll, roth, film,
- * charitable, leap. Used for a closed year's saved record and for "what was implemented" the next year.
- */
-export function planParts(P) {
-  const { a, sel, plan, aug, pay, shares } = P;
-  const shareOf = (k) => { const s = (shares || []).find((x) => x.key === k); return s ? s.amount : 0; };
-  const costs = (plan.res && plan.res.costs) || [];
-  const costOf = (id, kind) => costs.filter((c) => c.strategy === id && c.kind === kind).reduce((t, c) => t + c.amount, 0);
-  const out = [];
-  if (sel.ded) out.push({ key: 'ded', label: FOUNDATION.ded.label, amount: (P.ctx.ded || []).reduce((t, d) => t + (+d.amount || 0), 0), detail: 'line items', savings: shareOf('ded') });
-  if (sel.db) out.push({ key: 'db', label: FOUNDATION.db.label, amount: a.model.db.contribution, detail: 'contribution', savings: shareOf('db') });
-  if (sel.augusta) out.push({ key: 'augusta', label: FOUNDATION.augusta.label, amount: plan.rent, detail: `${aug.days} days × ${money(aug.rate)}`, savings: shareOf('augusta') });
-  if (sel.payroll) out.push({ key: 'payroll', label: FOUNDATION.payroll.label, amount: pay.count * pay.wage, detail: `${pay.count} × ${money(pay.wage)}`, savings: shareOf('payroll') });
-  const advShare = shareOf('adv');
-  for (const id of sel.adv) {
-    const part = { key: id, label: ADV_LABEL[id], amount: costOf(id, 'contribution'), detail: 'contribution', savings: sel.adv.length === 1 ? advShare : null };
-    if (id === 'leap') {
-      part.account = costOf('leap', 'asset');
-      const sit = (plan.res && plan.res.situation) || {};
-      part.k1 = (sit.businessLosses || []).filter((x) => x.id === 'leap').reduce((t, x) => t + x.amount, 0)
-        + (sit.capitalLosses || []).filter((x) => x.id === 'leap-cg').reduce((t, x) => t + x.amount, 0);
-    }
-    out.push(part);
-  }
-  if (sel.adv.length > 1) out.push({ key: 'adv', label: labelOfScenario(scenarioFor(sel.adv)), amount: null, savings: advShare, combined: true });
-  if (sel.roth) out.push({ key: 'roth', label: FOUNDATION.roth.label, amount: a.model.roth.conversion, detail: 'converted', savings: shareOf('roth') });
-  return out;
-}
-
-/**
- * A plan year's figures as they stand, saved when the year is closed so the closed year always shows
- * them (even after the calculator changes). Plain data plus the draft 1040s' HTML.
- */
-export function yearSnapshot(fdIn, clientName = '', { drafts: withDrafts = true } = {}) {
-  const fd = withAutoDb(fdIn);
-  const a = analyze(fd);
-  if (a.income <= 0) return { income: 0, taxYear: a.taxYear, modelYear: a.model.year };
-  const P = planFor(fd);
-  const D = withDrafts ? form1040Drafts(fdIn, clientName) : null;
-  const useRec = P.mode === 'none';
-  const pick = useRec ? P.recPlan : P.plan;
-  return {
-    income: a.income,
-    taxYear: a.taxYear, modelYear: a.model.year, estimatedTables: !!a.estimatedTables,
-    filingStatus: a.model.profile.filingStatus, stateName: a.stateName,
-    mode: P.mode,
-    liability: P.plan.baseline,
-    plan: useRec ? null : { names: planNames(P.sel), sel: JSON.parse(JSON.stringify(P.sel)), savings: P.plan.savings, liability: P.plan.liability, baseline: P.plan.baseline,
-      parts: planParts(P), carryforwards: { ...((P.plan.res && P.plan.res.return && P.plan.res.return.carryforwards) || {}) } },
-    recommended: { names: planNames(P.rec), savings: P.recPlan.savings },
-    shown: { savings: pick.savings, baseline: pick.baseline },
-    lineItems: lineItemsOf(fd.__tax || {}).map((d) => ({ kind: d.kind, label: d.label, amount: d.amount, scope: d.scope })),
-    // The no-planning and with-plan drafts (the side-by-side view is built from these two, so it isn't kept).
-    drafts: D ? D.drafts.filter((d) => d.id !== 'compare').map((d) => ({ id: d.id, label: d.label, tab: d.tab || '', html: d.html })) : [],
-  };
-}
-
-let snapDraft = null;
-/** A closed year's tax page: the saved figures, read-only. meta: { year, closedAt, closedBy, version }. */
-export function yearSnapshotHTML(snap, meta = {}) {
-  const when = meta.closedAt ? new Date(meta.closedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
-  const head = `<header class="tx-doc"><div class="tx-doc-top"><div><div class="tx-doc-eyebrow">Pelican Family Office</div>
-      <h2 class="tx-doc-title">Tax Plan</h2>
-      <div class="tx-doc-meta">${meta.clientName ? `<span>Prepared for <b>${esc(meta.clientName)}</b></span>` : ''}${snap && snap.taxYear ? `<span class="tx-doc-year">${esc(snap.taxYear.label)}</span>` : ''}
-        ${snap && snap.filingStatus ? `<span>${esc(FILING_LABEL[snap.filingStatus] || '')}</span>` : ''}${snap && snap.stateName ? `<span>${esc(snap.stateName)}</span>` : ''}
-        <span class="tx-doc-closed">Closed ${esc(when)}</span></div></div></div></header>`;
-  if (!snap) return `${head}<section class="tx-card tx-empty"><h3>No tax figures were saved for this year</h3></section>`;
-  if (!snap.income) return `${head}<section class="tx-card tx-empty"><h3>No income was entered for this year</h3></section>`;
-  const p = snap.plan;
-  const hero = p
-    ? `<section class="tx-hero tx-plan-hero"><div class="tx-plan-top"><div><div class="tx-hero-label">Estimated tax savings · ${esc(snap.taxYear.short)}</div>
-        <div class="tx-hero-value">${money(p.savings)}</div>
-        <div class="tx-hero-red">${pctOf(Math.abs(p.savings / Math.max(1, p.baseline)))} ${p.savings < 0 ? 'higher' : 'lower'} tax liability</div></div>
-        <div class="tx-hero-stats"><div><span>Tax liability</span><b>${money(p.baseline)} → ${money(p.liability)}</b></div></div></div></section>`
-    : `<section class="tx-hero tx-hero-none"><div><div class="tx-hero-label">No strategies were selected</div><div class="tx-hero-value">—</div></div>
-        <div class="tx-hero-side"><div><span>Tax liability</span><b>${money(snap.liability)}</b></div></div></section>`;
-  const parts = p ? section('Strategies', `<div class="tx-sumlist tx-snap-list">
-      <div class="tx-sum tx-sum-head"><span>Strategy</span><span>Amount</span><span class="tx-sum-h">Savings</span><span></span></div>
-      ${p.parts.map((x) => `<div class="tx-sum tx-static"><b class="tx-sum-name">${esc(x.label)}</b>
-        <span class="tx-sum-desc">${x.amount === null ? '' : `${money(x.amount)}${x.detail && x.key !== 'db' && x.key !== 'roth' && x.detail !== 'contribution' ? ` · ${esc(x.detail)}` : ''}`}</span>
-        <b class="tx-sum-amt">${x.savings === null ? '' : money(x.savings)}</b><span></span></div>`).join('')}
-      <div class="tx-sum tx-sum-total"><b class="tx-sum-name">Total savings</b><span class="tx-sum-desc"></span><b class="tx-sum-amt">${money(p.savings)}</b><span></span></div></div>`) : '';
-  const items = (snap.lineItems || []).length ? section('Line items', `<div class="tx-sumlist tx-snap-items">${snap.lineItems.map((d) => `<div class="tx-sum tx-static"><b class="tx-sum-name">${esc(d.label || d.kind)}</b>
-      <span class="tx-sum-desc">${esc(SCOPE_LABEL[d.scope] || '')}</span><b class="tx-sum-amt">${money(d.amount)}</b><span></span></div>`).join('')}</div>`) : '';
-  const drafts = snap.drafts || [];
-  if (!drafts.some((d) => d.id === snapDraft)) snapDraft = drafts.length ? drafts[0].id : null;
-  const cur = drafts.find((d) => d.id === snapDraft);
-  const draftHTML = drafts.length ? section('Form 1040 drafts', `<div class="tx-draftbar"><div class="tx-seg tx-seg-sm">${drafts.map((d) => `<button type="button" data-tx-snap-draft="${d.id}" aria-selected="${d.id === snapDraft}">${esc(d.tab || d.label)}</button>`).join('')}</div>
-      <div class="tx-draft-actions"><button type="button" class="btn btn-sm" data-tx-snap-print>Download PDF</button></div></div>
-      <style>${FORM1040_CSS}</style><div class="tx-draft-sheet">${cur ? cur.html : ''}</div>`) : '';
-  return `${head}${hero}${parts}${items}${draftHTML}`;
-}
-
-/** Render a closed year's tax page into root. handlers.print(doc) opens a printable document. */
-export function renderYearSnapshot(root, snap, meta, handlers = {}) {
-  const draw = () => { root.innerHTML = `<div class="tx-snap">${yearSnapshotHTML(snap, meta)}</div>`; };
-  draw();
-  root.onclick = (e) => {
-    const b = e.target.closest('[data-tx-snap-draft]');
-    if (b) { snapDraft = b.dataset.txSnapDraft; draw(); return; }
-    if (e.target.closest('[data-tx-snap-print]') && handlers.print && snap) {
-      const d = (snap.drafts || []).find((x) => x.id === snapDraft);
-      if (d) handlers.print(form1040Document({ client: meta.clientName || '', css: FORM1040_CSS, drafts: [d] }, [d.id]));
-    }
-  };
-}
-
-/**
- * Strategies carried from earlier plan years (recorded in What changed?): LEAP tranches with their Asset
- * Management LLC account today and the K-1 losses taken (what an unwind would recapture), and what was
- * implemented each year. Empty for a client's first year.
- */
-export function earlierYearsHTML(fd) {
-  const t = fd.__tax || {}, year = planYearOf(fd);
-  const tr = (Array.isArray(t.leapTranches) ? t.leapTranches : []).filter((x) => x && x.year < year);
-  const hist = (Array.isArray(t.history) ? t.history : []).filter((x) => x && x.year < year);
-  if (!tr.length && !hist.length) return '';
-  let html = '';
-  if (tr.length) {
-    const rows = tr.map((x) => `<div class="tx-sum tx-static"><b class="tx-sum-name">${esc(String(x.year))} tranche</b>
-        <span class="tx-sum-desc">${money(x.contribution)} contributed${x.k1 ? ` · ${money(x.k1)} K-1 losses` : ''}</span>
-        <b class="tx-sum-amt tx-neutral">${money(trancheValue(x, year, AML.rate, AML.dro))}</b><span></span></div>`).join('');
-    const acct = tr.reduce((s2, x) => s2 + trancheValue(x, year, AML.rate, AML.dro), 0), k1 = tr.reduce((s2, x) => s2 + (+x.k1 || 0), 0);
-    html += section('LEAP from earlier years', `<div class="tx-sumlist">
-        <div class="tx-sum tx-sum-head"><span>Tranche</span><span></span><span class="tx-sum-h">Account today</span><span></span></div>${rows}
-        ${tr.length > 1 ? `<div class="tx-sum tx-sum-total"><b class="tx-sum-name">Total</b><span class="tx-sum-desc">${k1 ? `${money(k1)} K-1 losses` : ''}</span><b class="tx-sum-amt tx-neutral">${money(acct)}</b><span></span></div>` : ''}</div>`);
-  }
-  if (hist.length) {
-    const years = [...new Set(hist.map((h) => h.year))].sort((a, b) => b - a);
-    html += section('Implemented in earlier years', `<div class="tx-sumlist">${years.map((y) => hist.filter((h) => h.year === y).map((h, i) => `<div class="tx-sum tx-static">
-        <b class="tx-sum-name">${i ? '' : esc(String(y))}</b><span class="tx-sum-desc">${esc(h.label)}</span><b class="tx-sum-amt tx-neutral">${money(h.amount)}</b><span></span></div>`).join('')).join('')}</div>`);
-  }
-  return html;
-}
-
-/**
- * Every plan year of a client side by side: the tax liability without planning, the planned savings
- * (closed years: the figures saved when closed; open years: as calculated now), and the running total.
- * rows: [{ year, closed, liability, savings, names }] (savings null = no plan selected). Shown only
- * when a client has more than one year.
- */
-export function planYearsHTML(rows, current) {
-  if (!Array.isArray(rows) || rows.length < 2) return '';
-  let total = 0;
-  const body = rows.map((r) => {
-    if (r.savings !== null && r.savings !== undefined) total += r.savings;
-    return `<div class="tx-sum tx-static${r.year === current ? ' tx-yr-cur' : ''}"><b class="tx-sum-name">${esc(String(r.year))}${r.closed ? ' <span class="tx-yr-closed">Closed</span>' : ''}</b>
-      <span class="tx-sum-desc">${r.liability ? `${money(r.liability)} liability` : 'No income entered'}${r.names && r.names.length ? ` · ${esc(r.names.join(' + '))}` : r.liability ? ' · no strategies selected' : ''}</span>
-      <b class="tx-sum-amt">${r.savings === null || r.savings === undefined ? '—' : money(r.savings)}</b><span></span></div>`;
-  }).join('');
-  return section('Plan years', `<div class="tx-sumlist">
-      <div class="tx-sum tx-sum-head"><span>Year</span><span></span><span class="tx-sum-h">Planned savings</span><span></span></div>${body}
-      <div class="tx-sum tx-sum-total"><b class="tx-sum-name">Total</b><span class="tx-sum-desc"></span><b class="tx-sum-amt">${money(total)}</b><span></span></div></div>`);
 }
