@@ -51,8 +51,6 @@ export const STATES = {
   },
 };
 
-const STATE_ASSUMED_INFLATION = 0.025;
-
 // States without a tax on wage income. Washington is left out on purpose: it taxes large
 // long-term capital gains, so it goes through the "other state" rate prompt.
 const NO_WAGE_TAX = ['Alaska', 'Florida', 'Nevada', 'New Hampshire', 'South Dakota', 'Tennessee', 'Wyoming'];
@@ -70,16 +68,8 @@ export function stateCodeFor(name) {
 export function stateTables(code, year, custom) {
   const s = STATES[code];
   if (!s) throw new Error(`No tax tables for state ${code}`);
-  let y = s.years[year];
-  if (!y) {
-    // Not loaded for this year: the latest earlier year, its standard deduction indexed like the federal
-    // estimate (rates are statutory), marked estimated.
-    const from = Math.max(...Object.keys(s.years).map(Number).filter((k) => k < year));
-    if (!Number.isFinite(from)) throw new Error(`No ${s.name} tax tables for ${year}`);
-    const B = s.years[from], f = Math.pow(1 + STATE_ASSUMED_INFLATION, year - from);
-    y = { ...B, estimated: Object.values(B.standardDeduction || {}).some((v) => v > 0), standardDeduction: Object.fromEntries(Object.entries(B.standardDeduction).map(([k, v]) => [k, Math.round(v * f / 25) * 25])),
-      sources: [...(B.sources || []), `Estimated: ${from} standard deduction indexed at ${STATE_ASSUMED_INFLATION * 100}% a year (official ${year} amount not loaded)`] };
-  }
+  const y = s.years[year];
+  if (!y) throw new Error(`No ${s.name} tax tables for ${year}`);
   const out = { code, ...s, ...y };
   if (s.custom) {
     const rate = Math.max(0, +(custom && custom.rate) || 0);
