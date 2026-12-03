@@ -38,6 +38,9 @@ export function emptySituation() {
  * @returns {{ federal, state, totals, carryforwards, ledger }}
  *   totals: { fedOrdinary, fedLtcg, amt, niit, payroll, state, total }
  */
+// The Revenue Procedure behind a year's tables, as the audit trail cites it (2026 keeps its section numbers).
+const rp = (T, sec = '') => (T.year === 2026 ? `Rev. Proc. 2025-32${sec ? ' ' + sec : ''}` : T.revProc || `${T.year} tables`);
+
 export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
   const R = normalizeRules(rulesIn);
   const T = federalTables(sit.year);
@@ -112,7 +115,7 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
       const ebl = pos(bizDeductions - bizIncome - threshold);
       eblDisallowed = Math.min(lossTotal, ebl);
       allowedLoss = lossTotal - eblDisallowed;
-      L.line('Excess business loss limit', threshold, { kind: 'info', calc: `business losses may offset business income (${money(bizIncome)}) plus ${money(threshold)} of other income`, source: 'IRC §461(l); Rev. Proc. 2025-32 §3.31' });
+      L.line('Excess business loss limit', threshold, { kind: 'info', calc: `business losses may offset business income (${money(bizIncome)}) plus ${money(threshold)} of other income`, source: `IRC §461(l); ${rp(T, '§3.31')}` });
       if (eblDisallowed) {
         L.line('Loss disallowed this year (becomes a net operating loss carryforward)', eblDisallowed, { kind: 'warn', calc: `${money(bizDeductions)} − ${money(bizIncome)} − ${money(threshold)}` });
       }
@@ -147,10 +150,14 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
   if (gifts) {
     for (const c of sit.charitable) L.line(c.label, c.amount, { calc: c.calc });
     if (R.charitableLimits) {
+      // This year's gifts first, then carryforwards; gifts with the same limit share it.
       let room60 = T.charitable.cashLimitPct * pos(agi), allowed = 0;
-      for (const c of sit.charitable) {
-        const lim = Math.min((c.limitPct ?? T.charitable.propertyLimitPct) * pos(agi), room60);
+      const usedAt = {};
+      for (const c of [...sit.charitable].sort((x, y) => (x.carry ? 1 : 0) - (y.carry ? 1 : 0))) {
+        const lp = c.limitPct ?? T.charitable.propertyLimitPct;
+        const lim = Math.max(0, Math.min(lp * pos(agi) - (usedAt[lp] || 0), room60));
         const a = Math.min(c.amount, lim);
+        usedAt[lp] = (usedAt[lp] || 0) + a;
         allowed += a; room60 -= a;
         if (c.amount > a) L.line(`Limited to ${pct(c.limitPct ?? T.charitable.propertyLimitPct, 0)} of AGI`, a, { calc: `${pct(c.limitPct ?? 0.3, 0)} × ${money(agi)}`, source: 'IRC §170(b)(1)' });
       }
@@ -170,7 +177,7 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
     standard = T.standardDeduction[fs] + seniors * (married ? T.agedDeduction.married : T.agedDeduction.unmarried);
     L.line('Standard deduction', standard, {
       calc: `${money(T.standardDeduction[fs])}${seniors ? ` + ${seniors} × ${money(married ? T.agedDeduction.married : T.agedDeduction.unmarried)} (age 65+)` : ''}`,
-      source: 'IRC §63(c), (f); Rev. Proc. 2025-32 §3.14',
+      source: `IRC §63(c), (f); ${rp(T, '§3.14')}`,
     });
     const saltPaid = state.tax + (sit.propertyTax || 0);
     const cap = Math.max(T.salt.floor[fs], T.salt.cap[fs] - T.salt.rate * pos(agi - T.salt.threshold[fs]));
@@ -257,7 +264,7 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
   const brackets = T.ordinaryBrackets[fs];
   const ord = bracketTax(ordTI, brackets, { legacyGaps });
   const cg = capitalGainsTax(prefTI, ordTI, T.capitalGains[fs], { stacked: R.capitalGainsStacking, legacyGaps });
-  L.section('Federal income tax', `${sit.year} ${FS_LABEL[fs]} rates (Rev. Proc. 2025-32)`);
+  L.section('Federal income tax', `${sit.year} ${FS_LABEL[fs]} rates (${rp(T)})`);
   for (const r of ord.rows) L.line(`${pct(r.rate, 0)} on ${money(r.from)} – ${money(r.to)}`, r.tax, { calc: `${pct(r.rate, 0)} × ${money(r.amount)}` });
   L.line('Tax on ordinary income', ord.tax, { kind: 'calc', calc: describeRows(ord.rows), source: legacyGaps ? 'Spreadsheet brackets ($1 gaps)' : 'IRC §1(j)' });
   for (const r of cg.rows) L.line(`${pct(r.rate, 0)} on gains ${R.capitalGainsStacking ? `stacked at ${money(r.from)} – ${money(r.to)}` : `${money(r.from)} – ${money(r.to)}`}`, r.tax, { calc: `${pct(r.rate, 0)} × ${money(r.amount)}` });
@@ -282,7 +289,7 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
     amt = pos(tmt - regularTax);
     L.section('Alternative minimum tax', 'Simplified Form 6251');
     L.line('Alternative minimum taxable income', amti, { calc: `taxable income + ${money(R.standardDeduction ? addBack : 0)} (${usedStandard ? 'standard' : 'SALT'}${seniorDeduction ? ' + senior' : ''} deduction not allowed)` });
-    L.line('Exemption', exemption, { calc: `${money(A.exemption[fs])} less 50% of AMTI over ${money(A.phaseoutStart[fs])}`, source: 'IRC §55(d); Rev. Proc. 2025-32 §3.10' });
+    L.line('Exemption', exemption, { calc: `${money(A.exemption[fs])} less 50% of AMTI over ${money(A.phaseoutStart[fs])}`, source: `IRC §55(d); ${rp(T, '§3.10')}` });
     L.line('Tentative minimum tax', tmt, { calc: `26%/28% on ${money(amtOrd)} + capital-gain rates on ${money(amtPref)}` });
     L.line('AMT (excess over regular tax)', amt, { kind: 'total' });
   }
@@ -353,7 +360,7 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
     regularTax, ordinaryTax: ord.tax, capitalGainsTax: cg.tax, amt, creditAllowed, niit, nii, charitableDeduction: charitableAllowed, gifts, seTax, addlMedicare, halfSe,
     netST, netLT, capLossDeduction, capLossCarry, allowedLoss, saltAllowed, standard, limitReduction, charitableCarry, netEarnings,
     state, totals,
-    carryforwards: { credit: creditCarry, nol: eblDisallowed, charitable: charitableCarry, capitalLoss: capLossCarry },
+    carryforwards: { credit: creditCarry, nol: eblDisallowed + (sit.nolUnused || 0), charitable: charitableCarry, capitalLoss: capLossCarry },
     ledger: ledger ? L : null,
   };
 }

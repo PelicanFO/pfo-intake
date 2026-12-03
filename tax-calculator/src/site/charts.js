@@ -135,14 +135,16 @@ export function realisticPath(rate, years) {
 }
 
 /**
- * groups: [{ label, amount, cls }] one-time amounts at year 0, each drawn as a 6–8% band with a 7% line.
+ * groups: [{ label, amount, cls }] one-time amounts at year 0, each drawn as a line at `rate` with a
+ * band from rate − spread to rate + spread.
  */
-export function investChart({ years, groups, xLabel = (t) => `Yr ${t}` }) {
+export function investChart({ years, groups, rate = 0.07, spread = 0.01, xLabel = (t) => `Yr ${t}` }) {
+  const lo_ = Math.max(0, rate - spread), hi_ = rate + spread;
   const W = 560, H = 210, top = 16, bottom = 28, left = 52, right = 104;
   const plotW = W - left - right, plotH = H - top - bottom;
   const yrs = Array.from({ length: years + 1 }, (_, i) => i);
   const val = (g, r, t) => g.amount * realisticPath(r, years)[t];
-  const max = niceMax(Math.max(1, ...groups.flatMap((g) => yrs.map((t) => val(g, 0.08, t)))));
+  const max = niceMax(Math.max(1, ...groups.flatMap((g) => yrs.map((t) => val(g, hi_, t)))));
   const x = (t) => left + (t / years) * plotW;
   const y = (v) => top + plotH - (v / max) * plotH;
   const grid = [0, 0.5, 1].map((f) => `<line class="gc-grid" x1="${left}" x2="${left + plotW}" y1="${y(max * f)}" y2="${y(max * f)}"/>
@@ -152,7 +154,7 @@ export function investChart({ years, groups, xLabel = (t) => `Yr ${t}` }) {
   const path = (vals) => vals.map((v, t) => `${t ? 'L' : 'M'}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join('');
   const ends = [];
   const body = groups.map((g) => {
-    const hi = yrs.map((t) => val(g, 0.08, t)), lo = yrs.map((t) => val(g, 0.06, t)), mid = yrs.map((t) => val(g, 0.07, t));
+    const hi = yrs.map((t) => val(g, hi_, t)), lo = yrs.map((t) => val(g, lo_, t)), mid = yrs.map((t) => val(g, rate, t));
     ends.push({ g, y: y(mid[years]), v: mid[years], lo: lo[years], hi: hi[years] });
     return `<path class="ic-band ${g.cls}" d="${path(hi)}${lo.map((v, t) => `L${x(years - t).toFixed(1)},${y(lo[years - t]).toFixed(1)}`).join('')}Z"/>
       <path class="ic-line ${g.cls}" d="${path(mid)}"/>
