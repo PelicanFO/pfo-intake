@@ -68,97 +68,7 @@ export const FEDERAL = {
     // minimum tax prong is treated as zero (§38(c)(4)).
     generalBusinessCredit: { floor: 25000, pct: 0.25 },
   },
-  2027: {
-    year: 2027,
-    revProc: 'Rev. Proc. 2026-35',
-    sources: [
-      'Rev. Proc. 2026-35 (2027 inflation adjustments; IRS release IR-2026-133, Nov. 5, 2026)',
-      'IRC as amended by P.L. 119-21 (OBBBA): SALT cap and threshold 101% of 2026 (§164(b)(7))',
-      'SSA: 2027 contribution and benefit base $192,300',
-    ],
-    ordinaryBrackets: {
-      mfj: [[0, 0.10], [25600, 0.12], [104050, 0.22], [218250, 0.24], [416650, 0.32], [529100, 0.35], [793650, 0.37]],
-      single: [[0, 0.10], [12800, 0.12], [52025, 0.22], [109125, 0.24], [208325, 0.32], [264550, 0.35], [661375, 0.37]],
-      hoh: [[0, 0.10], [18250, 0.12], [69650, 0.22], [109100, 0.24], [208300, 0.32], [264550, 0.35], [661350, 0.37]],
-      mfs: [[0, 0.10], [12800, 0.12], [52025, 0.22], [109125, 0.24], [208325, 0.32], [264550, 0.35], [396825, 0.37]],
-    },
-    capitalGains: {
-      mfj: { zeroMax: 102100, fifteenMax: 633600 },
-      single: { zeroMax: 51050, fifteenMax: 563200 },
-      hoh: { zeroMax: 68350, fifteenMax: 598400 },
-      mfs: { zeroMax: 51050, fifteenMax: 316800 },
-    },
-    standardDeduction: { mfj: 33200, single: 16600, hoh: 24925, mfs: 16600 },
-    agedDeduction: { married: 1700, unmarried: 2100 },
-    seniorDeduction: { perPerson: 6000, threshold: { mfj: 150000, single: 75000, hoh: 75000, mfs: null }, rate: 0.06 },
-    salt: {
-      cap: { mfj: 40804, single: 40804, hoh: 40804, mfs: 20402 },
-      threshold: { mfj: 510050, single: 510050, hoh: 510050, mfs: 255025 },
-      floor: { mfj: 10000, single: 10000, hoh: 10000, mfs: 5000 },
-      rate: 0.30,
-    },
-    charitable: { agiFloorPct: 0.005, cashLimitPct: 0.60, propertyLimitPct: 0.30, carryforwardYears: 5 },
-    itemizedLimitFraction: 2 / 37,
-    niit: { rate: 0.038, threshold: { mfj: 250000, single: 200000, hoh: 200000, mfs: 125000 } },
-    additionalMedicare: { rate: 0.009, threshold: { mfj: 250000, single: 200000, hoh: 200000, mfs: 125000 } },
-    selfEmployment: { wageBase: 192300, ssRate: 0.124, medicareRate: 0.029, netEarningsFactor: 0.9235 },
-    amt: {
-      exemption: { mfj: 144700, single: 93000, hoh: 93000, mfs: 72350 },
-      phaseoutStart: { mfj: 1031900, single: 515950, hoh: 515950, mfs: 515950 },
-      phaseoutRate: 0.50,
-      rate28Threshold: { mfj: 252500, single: 252500, hoh: 252500, mfs: 126250 },
-    },
-    qbi: {
-      rate: 0.20,
-      threshold: { mfj: 416600, single: 208300, hoh: 208300, mfs: 208325 },
-      phaseInRange: { mfj: 150000, single: 75000, hoh: 75000, mfs: 75000 },
-      minimumDeduction: 415, minimumQbi: 1030,
-    },
-    excessBusinessLoss: { mfj: 528000, single: 264000, hoh: 264000, mfs: 264000 },
-    capitalLossLimit: 3000,
-    generalBusinessCredit: { floor: 25000, pct: 0.25 },
-  },
 };
-FEDERAL[2026].revProc = 'Rev. Proc. 2025-32';
-
-// A year the IRS hasn't published yet (or that isn't loaded here): the latest loaded year with its
-// inflation-indexed amounts raised by an assumed rate per year, marked `estimated`. Amounts the law
-// fixes in dollars (NIIT and Additional Medicare thresholds, the $3,000 capital-loss limit, the senior
-// deduction, credit limits) are not indexed. SALT follows the statute (101% a year through 2029, then
-// $10,000); the senior deduction ends after 2028.
-export const ASSUMED_INFLATION = 0.025;
-const roundTo = (x, step) => Math.round(x / step) * step;
-function estimatedTables(year) {
-  const known = Object.keys(FEDERAL).map(Number).filter((y) => y < year);
-  if (!known.length) return null;
-  const from = Math.max(...known), B = FEDERAL[from];
-  const f = Math.pow(1 + ASSUMED_INFLATION, year - from);
-  const ix = (o, step = 50) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === null ? null : roundTo(v * f, step)]));
-  const salt = (() => {
-    if (year >= 2030) return { cap: { mfj: 10000, single: 10000, hoh: 10000, mfs: 5000 }, threshold: { mfj: Infinity, single: Infinity, hoh: Infinity, mfs: Infinity }, floor: { ...B.salt.floor }, rate: B.salt.rate };
-    const g = Math.pow(1.01, year - from), r = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * g)]));
-    return { cap: r(B.salt.cap), threshold: r(B.salt.threshold), floor: { ...B.salt.floor }, rate: B.salt.rate };
-  })();
-  return {
-    ...B,
-    year,
-    estimated: true,
-    estimatedFrom: from,
-    revProc: `estimated from ${B.revProc || from}`,
-    sources: [`Estimated: ${from} amounts indexed at ${Math.round(ASSUMED_INFLATION * 1000) / 10}% a year (official ${year} figures not loaded)`],
-    ordinaryBrackets: Object.fromEntries(Object.entries(B.ordinaryBrackets).map(([k, br]) => [k, br.map(([t, r]) => [roundTo(t * f, 25), r])])),
-    capitalGains: Object.fromEntries(Object.entries(B.capitalGains).map(([k, v]) => [k, ix(v)])),
-    standardDeduction: ix(B.standardDeduction),
-    agedDeduction: ix(B.agedDeduction),
-    seniorDeduction: year <= 2028 ? B.seniorDeduction : { ...B.seniorDeduction, perPerson: 0 },
-    salt,
-    selfEmployment: { ...B.selfEmployment, wageBase: roundTo(B.selfEmployment.wageBase * f, 300) },
-    amt: { ...B.amt, exemption: ix(B.amt.exemption, 100), phaseoutStart: ix(B.amt.phaseoutStart, 100), rate28Threshold: ix(B.amt.rate28Threshold, 100) },
-    qbi: { ...B.qbi, threshold: ix(B.qbi.threshold), minimumDeduction: roundTo(B.qbi.minimumDeduction * f, 5), minimumQbi: roundTo(B.qbi.minimumQbi * f, 5) },
-    excessBusinessLoss: ix(B.excessBusinessLoss, 1000),
-  };
-}
-const estimates = new Map();
 
 // IRS Uniform Lifetime Table (Treas. Reg. §1.401(a)(9)-9(c), effective 2022).
 export const UNIFORM_LIFETIME = {
@@ -177,14 +87,7 @@ export function rmdStartAge(birthYear) {
 }
 
 export function federalTables(year) {
-  let t = FEDERAL[year];
-  if (!t) {
-    if (!estimates.has(year)) estimates.set(year, estimatedTables(year));
-    t = estimates.get(year);
-  }
+  const t = FEDERAL[year];
   if (!t) throw new Error(`No federal tax tables for ${year}. Available: ${Object.keys(FEDERAL).join(', ')}`);
   return t;
 }
-
-/** Whether a tax year's federal tables are official ones loaded here (else they're an indexed estimate). */
-export const hasOfficialTables = (year) => !!FEDERAL[year];
