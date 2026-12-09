@@ -2,6 +2,7 @@
 import { suite } from './harness.js';
 import { augustaRule, familyPayroll } from '../src/site/foundational.js';
 import { form1040Lines } from '../src/site/form1040.js';
+import { contributionPath } from '../src/site/charts.js';
 import { estimatesFor, form1040Drafts, planFor, analyze, suggestions, taxSummary, taxDeferredBalance, futureValue, futureValueOfAnnual, dbMaxForAge, foundationResult, ADVANCED, COMBINED, withAutoDb, dbSuggestion } from '../src/site/tax-step.js';
 
 const LA = { filing_status: 'Married filing jointly', state: 'Louisiana' };
@@ -242,4 +243,12 @@ suite('Site: federal withholding (v1.17.10)', (t) => {
   t.equal(E.withheld, 150000, 'withholding counted with no estimates entered');
   t.close(E.none.owe, Math.max(0, N - 150000), 0.01, 'due = tax − withholding');
   t.ok(/25d/.test(form1040Drafts(fd).drafts[0].html), '1040 draft shows line 25d');
+});
+
+suite('Site: owner\'s benefit plan contributions over several years (v1.17.11)', (t) => {
+  const p1 = contributionPath(0.07, 20, 1), p10 = contributionPath(0.07, 20, 10);
+  t.close(p1[20], Math.pow(1.07, 20), 1e-9, 'one year = one-time growth');
+  let want = 0; for (let k = 0; k < 10; k++) want += Math.pow(1.07, 20 - k);
+  t.close(p10[20], want, 1e-9, '10 years: each contribution grows from its own year');
+  t.close(p10[2], 1.07 ** 2 + 1.07 + 1, 1e-9, 'year 2: three contributions in so far');
 });

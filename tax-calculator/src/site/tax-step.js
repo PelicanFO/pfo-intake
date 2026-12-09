@@ -20,7 +20,7 @@ import { stateCodeFor } from '../tables/states/index.js';
 import { money, pct } from '../engine/ledger.js';
 import { augustaRule, familyPayroll, FOUNDATIONAL_PARAMS, entityOf } from './foundational.js';
 import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_SCOPES, ITEM_KINDS, INCOME_KINDS, lineItemsOf, baseIncomeItems } from './plan.js';
-import { beforeAfter, short, investChart, realisticPath, lineChart } from './charts.js';
+import { beforeAfter, short, investChart, realisticPath, contributionPath, lineChart } from './charts.js';
 import { form1040HTML, form1040Lines, FORM1040_CSS } from './form1040.js';
 
 export const SITE_RULES = {
@@ -1134,9 +1134,10 @@ const GROUP_CLS = ['ic-a', 'ic-b', 'ic-c'];
 const pctN = (r) => `${Math.round(r * 100)}%`;
 
 /** Return (and, for LEAP, DRO servicing) selects; changes go through setAml and redraw every growth view. */
-function rateCtrl({ dro = false } = {}) {
+function rateCtrl({ dro = false, dbYears = 0 } = {}) {
   const opt = (list, cur) => list.map((x) => `<option value="${x}"${Math.abs(x - cur) < 1e-9 ? ' selected' : ''}>${pctN(x)}</option>`).join('');
-  return `<div class="tx-aml-ctrl"><label>Return <select data-tx-aml="rate" aria-label="Annual return">${opt(AML.rates, AML.rate)}</select></label>
+  const yrs = dbYears ? [...new Set([1, 2, 3, 5, 10, 15, 20, 25, 30].filter((n) => n <= dbYears).concat(Math.min(AML.dbYears, dbYears)))].sort((x, y) => x - y) : [];
+  return `<div class="tx-aml-ctrl">${dbYears ? `<label>Years contributing <select data-tx-aml="dbYears" aria-label="Years the business contributes">${yrs.map((n) => `<option value="${n}"${n === Math.min(AML.dbYears, dbYears) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}<label>Return <select data-tx-aml="rate" aria-label="Annual return">${opt(AML.rates, AML.rate)}</select></label>
     ${dro ? `<label>DRO servicing <select data-tx-aml="dro" aria-label="Taken off the account each year to service the DRO">${opt(AML.dros, AML.dro)}</select></label>` : ''}</div>`;
 }
 
@@ -1146,7 +1147,7 @@ function investBlock({ years, groups, xLabel = null }) {
   const rate = AML.rate, lo = Math.max(0, rate - 0.01), hi = rate + 0.01;
   const lab = xLabel || ((t) => (t ? `${t} yrs` : 'Today'));
   const ms = [...new Set([Math.round(years / 2), years])];
-  const at = (g, r, t) => g.amount * realisticPath(r, years)[t];
+  const at = (g, r, t) => g.amount * contributionPath(r, years, g.n || 1)[t];
   const cell = (g, t) => `<td><b>${money(at(g, rate, t))}</b><small>${short(at(g, lo, t))}–${short(at(g, hi, t))}</small></td>`;
   return `<div class="tx-gwrap"><div class="tx-gchart">${investChart({ years, groups: gs, rate, xLabel: lab })}
       <div class="gc-legend">${gs.map((g) => `<span><i class="ic-key ${g.cls}"></i>${esc(g.label)}</span>`).join('')}<span class="ic-note">Line ${pctN(rate)} · band ${Math.round(lo * 100)}–${pctN(hi)}</span></div></div>
@@ -1166,12 +1167,17 @@ function growthViews(P, fd, share = (k) => { const s = (P.shares || []).find((x)
   const age = num(fd.age), retAge = num(fd.retirement_target_age);
   const toRet = age && retAge > age ? Math.max(10, Math.min(30, retAge - age)) : 20;
   const ageLabel = age ? (t) => (t ? `Age ${age + t}` : 'Today') : null;
-  const view = (id, label, sub, years, groups, xl = null) => out.push({ id, label, sub, ctrl: rateCtrl(), html: investBlock({ years, groups, xLabel: xl }) });
+  const view = (id, label, sub, years, groups, xl = null, ctrl = rateCtrl()) => out.push({ id, label, sub, ctrl, html: investBlock({ years, groups, xLabel: xl }) });
   const custom = (id, label, sub, html, ctrl = '') => out.push({ id, label, sub, html, ctrl, own: true });
   if (sel.db) {
-    const c = model.db.contribution, s = share('db');
-    view('db', 'Owner\'s benefit plan', `${money(c)} contributed once this year by your business (a deductible expense), plus the ${money(s)} it saves in tax, both invested${retAge ? ` to age ${retAge}` : ''}.`, toRet,
-      [{ label: 'Plan contribution', amount: c }, { label: 'Tax savings', amount: s }], ageLabel);
+    // Years contributing (Jack, 2026-12-09): the same contribution and tax savings each year for n years.
+    const c = model.db.contribution, s = share('db'), n = Math.max(1, Math.min(AML.dbYears, toRet));
+    const to = age ? ` to age ${age + toRet}` : ` for ${toRet} years`;
+    const sub = n > 1
+      ? `${money(c)} contributed each year for ${n} years by your business (${money(c * n)} in all, a deductible expense), plus the ${money(s)} a year it saves in tax (${money(s * n)}), all invested${to}.`
+      : `${money(c)} contributed once this year by your business (a deductible expense), plus the ${money(s)} it saves in tax, both invested${to}.`;
+    view('db', 'Owner\'s benefit plan', sub, toRet,
+      [{ label: 'Plan contribution', amount: c, n }, { label: 'Tax savings', amount: s, n }], ageLabel, rateCtrl({ dbYears: toRet }));
   }
   const lf = sel.adv.includes('leap') && plan.res && plan.res.situation ? leapFacts(plan.res, a) : null;
   if (lf && lf.acct > 0.5) {
@@ -1480,11 +1486,11 @@ function growthHTML(res, opts = {}) {
 // long-term capital gain (20% + 3.8% NIIT + state, at this year's income). The chart centres on when the
 // invested tax savings alone repay that recapture tax; the account is a bonus on top.
 // LEAP is modeled as a 15-year strategy: the chart and the unwind view run 15 years.
-export const AML = { years: 15, rate: 0.07, dro: 0.04, rates: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1], dros: [0, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1] };
+export const AML = { years: 15, dbYears: 1, rate: 0.07, dro: 0.04, rates: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1], dros: [0, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1] };
 function setAml(el) {
   const v = +el.value;
   if (!Number.isFinite(v)) return;
-  if (el.dataset.txAml === 'rate') AML.rate = v; else if (el.dataset.txAml === 'dro') AML.dro = v;
+  if (el.dataset.txAml === 'rate') AML.rate = v; else if (el.dataset.txAml === 'dbYears') AML.dbYears = v; else if (el.dataset.txAml === 'dro') AML.dro = v;
 }
 
 /** Extra tax if `gain` of long-term capital gain is added to the client's no-planning return. */
@@ -1594,7 +1600,7 @@ const growthCard = (title, sub, html) => `<section class="tx-card tx-growth-card
 /** A growth view on a detail page (DB plan, Family Payroll) with that strategy's own savings. */
 function detailGrowthHTML(id, a, fd, sel, savings, pay = {}) {
   const v = growthViews({ a, sel: { db: false, payroll: false, roth: false, adv: [], ...sel }, plan: { res: { rows: {} }, savings: 0 }, pay }, fd, () => savings).find((x) => x.id === id);
-  return v ? growthCard(v.label, v.sub, v.html) : '';
+  return v ? growthCard(v.label, v.sub, (id === 'db' ? v.ctrl : '') + v.html) : '';
 }
 
 function fmtLine(l) {
