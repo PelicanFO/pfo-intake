@@ -193,7 +193,13 @@ export function form1040HTML(resIn, info, { email = false } = {}) {
     ['22', 'Subtract line 21 from line 18', L('22')],
     ['23', 'Other taxes, including self-employment tax, from Schedule 2, line 21', L('23')],
     ['24', 'Total tax. Add lines 22 and 23', L('24'), { t: true }],
-    ['25–33', 'Payments and withholding <small>(not in the intake)</small>', null],
+    ...(info.estimates > 0 ? [
+      ['25', 'Federal income tax withheld <small>(not in the intake)</small>', null],
+      ['26', 'Estimated tax payments', () => info.estimates],
+      ['33', 'Total payments', () => info.estimates, { t: true }],
+      ['34', 'Amount overpaid (refund)', (F) => Math.max(0, info.estimates - F.lines['24'])],
+      ['37', 'Amount you owe', (F) => Math.max(0, F.lines['24'] - info.estimates), { t: true }],
+    ] : [['25–33', 'Payments and withholding <small>(not in the intake)</small>', null]]),
   ];
   const any = (get) => Fs.some((F) => v0(get(F)));
   const sched = [];

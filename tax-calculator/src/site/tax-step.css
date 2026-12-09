@@ -569,3 +569,16 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 /* Strategy details: the right-hand column sits below the sticky header bar. */
 #view-taxdetail .tx-aside { top: 68px; max-height: calc(100vh - 80px); }
 #view-taxdetail .txd-main > :first-child { margin-top: 0; }
+/* Estimated tax payments (v1.17.9). */
+.tx-est-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tx-est-tile { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--white); }
+.tx-est-tile span { display: block; font-size: 12.5px; color: var(--text-muted); }
+.tx-est-tile b { font-size: 20px; color: var(--navy); }
+.tx-est-tile.due b { color: var(--red-s); }
+.tx-est-tile.good b { color: var(--green); }
+.tx-est-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tx-est-table th { text-align: right; font-weight: 600; color: var(--navy); padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.tx-est-table td { padding: 7px 8px; border-top: 1px solid var(--border); }
+.tx-est-table td:not(:first-child) { text-align: right; white-space: nowrap; }
+.tx-est-table small { color: var(--text-muted); }
+.tx-est-refund td { font-weight: 600; color: var(--green); }

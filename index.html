@@ -820,7 +820,7 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.17.8'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.17.9'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -2030,7 +2030,6 @@ const FORM_SECTIONS = [
       {id:'federal_tax_liability',label:'Federal tax liability',sumLabel:'Federal tax liability ({PY})',type:'currency',placeholder:'0',half:true},
       {id:'state_tax_liability',label:'State tax liability',sumLabel:'State tax liability ({PY})',type:'currency',placeholder:'0',half:true},
       {id:'effective_tax_rate_display',label:'Effective tax rate ({PY} — calculated)',type:'calc',placeholder:''},
-      {id:'ideal_tax_slider',label:'Ideally, how much tax would you like to have paid?',type:'taxslider',placeholder:''},
       {id:'income_header_current',label:'{CY} (Current Tax Year)',type:'sectionheader'},
       {id:'copy_prior_income',label:'Copy {PY} income to {CY}',type:'copyprior'},
       // Same questions as the prior year (v1.17.0); the tax plan for new clients uses these.
@@ -2046,6 +2045,13 @@ const FORM_SECTIONS = [
       {id:'cy_federal_tax_liability',label:'Federal tax liability (estimated)',sumLabel:'Federal tax liability ({CY})',type:'currency',placeholder:'0',half:true},
       {id:'cy_state_tax_liability',label:'State tax liability (estimated)',sumLabel:'State tax liability ({CY})',type:'currency',placeholder:'0',half:true},
       {id:'cy_effective_tax_rate_display',label:'Effective tax rate ({CY} — calculated)',sumLabel:'Effective tax rate ({CY})',type:'calc',placeholder:''},
+      // Based on the current year's tax (v1.17.9); clients who set it before stay on the prior year (ideal_tax_basis).
+      {id:'ideal_tax_slider',label:'Ideally, how much tax would you like to have paid?',type:'taxslider',placeholder:''},
+      // Federal estimated tax payments for the current year; the tax plan shows what's due, what can be skipped and any refund.
+      {id:'cy_est_q1',label:'Federal estimated payment · 4/15/{CY2}',sumLabel:'Federal estimated payment 4/15/{CY2}',type:'currency',placeholder:'0',half:true},
+      {id:'cy_est_q2',label:'Federal estimated payment · 6/15/{CY2}',sumLabel:'Federal estimated payment 6/15/{CY2}',type:'currency',placeholder:'0',half:true},
+      {id:'cy_est_q3',label:'Federal estimated payment · 9/15/{CY2}',sumLabel:'Federal estimated payment 9/15/{CY2}',type:'currency',placeholder:'0',half:true},
+      {id:'cy_est_q4',label:'Federal estimated payment · 1/15/{NY2}',sumLabel:'Federal estimated payment 1/15/{NY2}',type:'currency',placeholder:'0',half:true},
       {id:'projected_income',label:'Projected total income',type:'currency',placeholder:'0',legacy:true}, // shown only where answered before v1.17.0
       {id:'income_notes',label:'Any notable changes to your income this year?',type:'textarea',placeholder:'e.g. expecting a large bonus, selling a property, receiving an inheritance...'},
     ]
@@ -2407,7 +2413,8 @@ function incomeYears() {
   const cy = new Date(Number.isFinite(created) ? created : Date.now()).getFullYear();
   return {cy, py: cy - 1};
 }
-const withYears = t => { const y = incomeYears(); return String(t || '').replace(/\{CY\}/g, y.cy).replace(/\{PY\}/g, y.py); };
+const withYears = t => { const y = incomeYears(); const yy = n => String(n % 100).padStart(2, '0');
+  return String(t || '').replace(/\{CY\}/g, y.cy).replace(/\{PY\}/g, y.py).replace(/\{CY2\}/g, yy(y.cy)).replace(/\{NY2\}/g, yy(y.cy + 1)); };
 const fieldLabel = f => withYears(f.sumLabel || f.label);
 // Current-year income questions mirror the prior year's (cy_ prefix).
 const CY_COPY_FIELDS = ['w2_income','business_income','st_cap_gains','lt_cap_gains','interest_income','qualified_dividends','nonqualified_dividends','other_income','federal_tax_liability','state_tax_liability'];
@@ -2427,7 +2434,7 @@ function copyPriorIncome() {
 }
 
 function renderField(f, qNum) {
-  if (/\{(CY|PY)\}/.test(f.label || '')) f = {...f, label: withYears(f.label)};
+  if (/\{(CY|PY|CY2|NY2)\}/.test(f.label || '')) f = {...f, label: withYears(f.label)};
   if (f.type==='copyprior') return `<div style="margin:-.25rem 0 .75rem;"><button type="button" class="btn btn-sm" onclick="copyPriorIncome()">${esc(f.label)}</button></div>`;
   const req = f.required ? '<span class="req">*</span>' : '';
   const qNumHtml = qNum ? `<span class="field-qnum">${qNum}.</span>` : '';
@@ -2935,6 +2942,7 @@ function wireTaxSlider() {
   if (saved !== undefined && saved !== '') slider.value = saved;
   updateTaxSliderDisplay();
   slider.addEventListener('input', () => {
+    markTaxSliderBasis();
     saveField('ideal_tax_slider', slider.value);
     updateTaxSliderDisplay();
   });
@@ -2943,14 +2951,26 @@ function wireTaxSlider() {
     pip.addEventListener('click', () => {
       const rating = parseInt(pip.dataset.rating);
       slider.value = (5 - rating) * 25;
+      markTaxSliderBasis();
       saveField('ideal_tax_slider', slider.value);
       updateTaxSliderDisplay();
     });
   });
 }
 
+// Which year's tax the slider is a share of: the current year (v1.17.9 on). A slider set before then
+// (saved value, no ideal_tax_basis) stays on the prior year so existing records keep their figures.
+function taxSliderBasis() {
+  const fd = currentFormData || {};
+  if (fd.ideal_tax_basis === 'cy' || fd.ideal_tax_basis === 'py') return fd.ideal_tax_basis;
+  return fd.ideal_tax_slider !== undefined && fd.ideal_tax_slider !== '' ? 'py' : 'cy';
+}
 function totalTaxLiability() {
+  if (taxSliderBasis() === 'cy') return parseNum('cy_federal_tax_liability') + parseNum('cy_state_tax_liability');
   return parseNum('federal_tax_liability') + parseNum('state_tax_liability') + parseNum('tax_liability'); // tax_liability = legacy
+}
+function markTaxSliderBasis() {
+  if (!currentFormData.ideal_tax_basis) saveField('ideal_tax_basis', taxSliderBasis());
 }
 
 function updateTaxSliderVisibility() {
@@ -2966,7 +2986,8 @@ function updateTaxSliderDisplay() {
   const pct = parseInt(slider.value) || 0; // slider is 0-100 = percent of total tax they'd want to pay
   const dollarAmt = Math.round((pct / 100) * maxTax);
   const valEl = document.getElementById('ideal_tax_val');
-  if (valEl) valEl.textContent = '$' + dollarAmt.toLocaleString('en-US') + ' (' + pct + '%)';
+  const yrs = incomeYears();
+  if (valEl) valEl.textContent = '$' + dollarAmt.toLocaleString('en-US') + ' (' + pct + '% of ' + (taxSliderBasis() === 'cy' ? yrs.cy : yrs.py) + ' tax)';
   // Don't record a rating until the client has actually moved the slider or picked a rating
   const touched = currentFormData['ideal_tax_slider'] !== undefined && currentFormData['ideal_tax_slider'] !== '';
   // Rating: 0% of taxes paid = rating 5 (want to pay nothing = highly focused), 100% = rating 1
@@ -5484,6 +5505,8 @@ const CSV_FORM_FIELDS = [
   {id:'cy_total_income_display',label:'Total Income Current Year'},
   {id:'cy_federal_tax_liability',label:'Federal Tax Liability (Current Year, Est.)'},{id:'cy_state_tax_liability',label:'State Tax Liability (Current Year, Est.)'},
   {id:'cy_effective_tax_rate_display',label:'Effective Tax Rate (Current Year)'},
+  {id:'cy_est_q1',label:'Federal Estimated Payment Q1 (Apr 15)'},{id:'cy_est_q2',label:'Federal Estimated Payment Q2 (Jun 15)'},
+  {id:'cy_est_q3',label:'Federal Estimated Payment Q3 (Sep 15)'},{id:'cy_est_q4',label:'Federal Estimated Payment Q4 (Jan 15)'},
   {id:'projected_income',label:'Projected Total Income'},
   {id:'income_notes',label:'Income Notes'},
   {id:'nw_view',label:'Net Worth Input Format'},

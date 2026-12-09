@@ -954,11 +954,11 @@ function resultsHTML(P, tips, fd) {
   // An advisor's selection always shows (an owner's benefit plan or Roth conversion may not lower this year's tax).
   const hasPlan = shares.length > 0 && (plan.savings > 0.5 || !!(fd.__tax || {}).plan);
 
-  if (!hasPlan && P.recPlan.savings > 0.5) return pickHTML(P);
+  if (!hasPlan && P.recPlan.savings > 0.5) return pickHTML(P) + estimatesHTML(fd, P);
   if (!hasPlan) {
     return `<section class="tx-hero tx-hero-none"><div><div class="tx-hero-label">Estimated tax savings</div>
         <div class="tx-hero-value">—</div><div class="tx-hero-sub">None of the modeled strategies lower the tax liability at this income.</div></div>
-        <div class="tx-hero-side"><div><span>Tax liability</span><b>${money(cmp.blocks.base.baseline)}</b></div></div></section>`;
+        <div class="tx-hero-side"><div><span>Tax liability</span><b>${money(cmp.blocks.base.baseline)}</b></div></div></section>${estimatesHTML(fd, P)}`;
   }
 
   // ---- Plan summary: the number, the bar, and one line per strategy.
@@ -1003,7 +1003,63 @@ function resultsHTML(P, tips, fd) {
   const also = alt.length ? section('Also considered', `<div class="tx-sumlist tx-alt"><div class="tx-sum tx-sum-head"><span>Strategy</span><span></span><span class="tx-sum-h">Savings on its own</span><span></span></div>${alt.map((x) => `<div class="tx-sum" role="button" tabindex="0" ${x.attrs}>
       <b class="tx-sum-name">${esc(x.name)}</b><span class="tx-sum-desc">${esc(ONE_LINE[x.key])}</span><b class="tx-sum-amt">${money(x.sav)}</b><span class="tx-sum-go" aria-hidden="true">›</span></div>`).join('')}</div>`) : '';
 
-  return `${hero}${summary}${walk}${growthSectionHTML(P, fd)}${also}`;
+  return `${hero}${summary}${estimatesHTML(fd, P)}${walk}${growthSectionHTML(P, fd)}${also}`;
+}
+
+// ------------------------------------------------------------------ estimated tax payments
+export const EST_FIELDS = ['cy_est_q1', 'cy_est_q2', 'cy_est_q3', 'cy_est_q4'];
+const shortDate = (d) => `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear() % 100).padStart(2, '0')}`;
+
+/**
+ * The client's federal estimated payments for the plan year against the federal tax (Form 1040 line 24)
+ * with no planning and with the selected plan. A payment whose due date has passed counts as paid; what's
+ * left of the tax is spread over the payments still to come. Only for plans on current-year income.
+ * Returns null when there's nothing to show.
+ */
+export function estimatesFor(fd, P, today = new Date()) {
+  const ty = P.a.taxYear;
+  if (ty.basis !== 'current') return null;
+  const amounts = EST_FIELDS.map((k) => Math.max(0, num(fd[k])));
+  if (!amounts.some((v) => v > 0)) return null;
+  const y = ty.year;
+  const due = [new Date(y, 3, 15), new Date(y, 5, 15), new Date(y, 8, 15), new Date(y + 1, 0, 15)];
+  const quarters = due.map((d, i) => ({ date: shortDate(d), amount: amounts[i], past: today >= new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) }));
+  const paid = quarters.filter((q) => q.past).reduce((t, q) => t + q.amount, 0);
+  const future = quarters.filter((q) => !q.past);
+  const tax = (res) => Math.max(0, form1040Lines(res).lines['24']);
+  const side = (t) => {
+    const owe = Math.max(0, t - paid);
+    return { tax: t, owe, each: future.length ? owe / future.length : 0, refund: Math.max(0, paid - t) };
+  };
+  const hasPlan = P.mode !== 'none' && P.shares.length > 0 && (P.plan.savings > 0.5 || !!(fd.__tax || {}).plan);
+  const none = side(tax(P.a.comparison.blocks.base.scenarios.none));
+  const plan = hasPlan ? side(tax(P.plan.res)) : null;
+  return { year: y, quarters, past: quarters.filter((q) => q.past), future, paid, none, plan,
+    avoided: plan && future.length ? Math.max(0, none.owe - plan.owe) : 0, filing: `4/15/${String((y + 1) % 100).padStart(2, '0')}` };
+}
+
+function estimatesHTML(fd, P) {
+  const E = estimatesFor(fd, P);
+  if (!E) return '';
+  const { none, plan, future } = E;
+  const when = future.length ? 'in remaining estimates' : `by ${E.filing}`;
+  const tile = (label, value, cls = '') => `<div class="tx-est-tile ${cls}"><span>${esc(label)}</span><b>${money(value)}</b></div>`;
+  const tiles = [tile(`Due with no planning`, none.owe, 'due') ];
+  if (plan) {
+    if (future.length) tiles.push(tile('Estimates avoided with the plan', E.avoided, 'good'));
+    tiles.push(plan.refund > 0.5 ? tile('Refund with the plan', plan.refund, 'good') : tile('Still due with the plan', plan.owe));
+  } else if (none.refund > 0.5) tiles.push(tile('Overpaid', none.refund, 'good'));
+  const cols = plan ? [none, plan] : [none];
+  const row = (label, get, cls = '') => `<tr class="${cls}"><td>${label}</td>${cols.map((c) => `<td>${money(get(c))}</td>`).join('')}</tr>`;
+  const paidLabel = E.past.length ? `Estimates paid <small>(${E.past.map((q) => q.date).join(', ')})</small>` : 'Estimates paid';
+  const table = `<table class="tx-est-table"><thead><tr><th></th><th>No planning</th>${plan ? '<th>With plan</th>' : ''}</tr></thead><tbody>
+      ${row('Federal tax <small>(Form 1040 line 24)</small>', (c) => c.tax)}
+      ${row(paidLabel, () => E.paid)}
+      ${future.map((q) => row(`Due ${q.date}${q.amount ? ` <small>(entered ${money(q.amount)})</small>` : ''}`, (c) => c.each)).join('')}
+      ${future.length ? '' : row(`Balance due ${E.filing}`, (c) => c.owe)}
+      ${row('Refund', (c) => c.refund, 'tx-est-refund')}
+    </tbody></table>`;
+  return section(`Estimated tax payments · ${E.year}`, `<div class="tx-est-tiles">${tiles.join('')}</div>${table}`, { cls: 'tx-est' });
 }
 
 /** Nothing selected yet: each strategy's savings on its own, and the recommended plan one click away. */
@@ -1579,7 +1635,8 @@ export function form1040Drafts(fdIn, clientName = '') {
   const P = planFor(fd);
   const name = [fd.fname, fd.lname].filter(Boolean).join(' ') || clientName;
   const info = { name, spouse: fd.spouse_name || '', filingStatus: a.model.profile.filingStatus, year: a.model.year, stateName: a.stateName,
-    basis: a.taxYear.basis === 'prior' ? `based on ${a.taxYear.year} income` : '' };
+    basis: a.taxYear.basis === 'prior' ? `based on ${a.taxYear.year} income` : '',
+    estimates: a.taxYear.basis === 'current' ? EST_FIELDS.reduce((t, k) => t + Math.max(0, num(fd[k])), 0) : 0 };
   const none = a.comparison.blocks.base.scenarios.none;
   const draft = (id, label, res, i, extra = {}) => ({ id, label, ...extra, html: form1040HTML(res, { ...info, ...i }), email: form1040HTML(res, { ...info, ...i }, { email: true }) });
   // version / sub: the heading each draft gets in the email, so it's clear which one is which.
