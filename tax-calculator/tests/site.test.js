@@ -233,3 +233,13 @@ suite('Site: estimated tax payments (v1.17.9)', (t) => {
   const D = form1040Drafts(fd);
   t.ok(/Estimated tax payments/.test(D.drafts[0].html), '1040 draft shows line 26');
 });
+
+suite('Site: federal withholding (v1.17.10)', (t) => {
+  const fd = withAutoDb({ filing_status: 'Married filing jointly', state: 'Texas', age: '55', cy_w2_income: '600000', cy_fed_withholding: '150000', __tax: { taxYear: 'current', selectMode: true } });
+  const P = planFor(fd);
+  const E = estimatesFor(fd, P, new Date(2026, 11, 8));
+  const N = form1040Lines(P.a.comparison.blocks.base.scenarios.none).lines['24'];
+  t.equal(E.withheld, 150000, 'withholding counted with no estimates entered');
+  t.close(E.none.owe, Math.max(0, N - 150000), 0.01, 'due = tax − withholding');
+  t.ok(/25d/.test(form1040Drafts(fd).drafts[0].html), '1040 draft shows line 25d');
+});

@@ -820,7 +820,7 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.17.9'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.17.10'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -2048,6 +2048,7 @@ const FORM_SECTIONS = [
       // Based on the current year's tax (v1.17.9); clients who set it before stay on the prior year (ideal_tax_basis).
       {id:'ideal_tax_slider',label:'Ideally, how much tax would you like to have paid?',type:'taxslider',placeholder:''},
       // Federal estimated tax payments for the current year; the tax plan shows what's due, what can be skipped and any refund.
+      {id:'cy_fed_withholding',label:'Federal income tax withheld ({CY} — W-2s, full year)',sumLabel:'Federal income tax withheld ({CY})',type:'currency',placeholder:'0'},
       {id:'cy_est_q1',label:'Federal estimated payment · 4/15/{CY2}',sumLabel:'Federal estimated payment 4/15/{CY2}',type:'currency',placeholder:'0',half:true},
       {id:'cy_est_q2',label:'Federal estimated payment · 6/15/{CY2}',sumLabel:'Federal estimated payment 6/15/{CY2}',type:'currency',placeholder:'0',half:true},
       {id:'cy_est_q3',label:'Federal estimated payment · 9/15/{CY2}',sumLabel:'Federal estimated payment 9/15/{CY2}',type:'currency',placeholder:'0',half:true},
@@ -5505,7 +5506,7 @@ const CSV_FORM_FIELDS = [
   {id:'cy_total_income_display',label:'Total Income Current Year'},
   {id:'cy_federal_tax_liability',label:'Federal Tax Liability (Current Year, Est.)'},{id:'cy_state_tax_liability',label:'State Tax Liability (Current Year, Est.)'},
   {id:'cy_effective_tax_rate_display',label:'Effective Tax Rate (Current Year)'},
-  {id:'cy_est_q1',label:'Federal Estimated Payment Q1 (Apr 15)'},{id:'cy_est_q2',label:'Federal Estimated Payment Q2 (Jun 15)'},
+  {id:'cy_fed_withholding',label:'Federal Withholding (Current Year)'},{id:'cy_est_q1',label:'Federal Estimated Payment Q1 (Apr 15)'},{id:'cy_est_q2',label:'Federal Estimated Payment Q2 (Jun 15)'},
   {id:'cy_est_q3',label:'Federal Estimated Payment Q3 (Sep 15)'},{id:'cy_est_q4',label:'Federal Estimated Payment Q4 (Jan 15)'},
   {id:'projected_income',label:'Projected Total Income'},
   {id:'income_notes',label:'Income Notes'},

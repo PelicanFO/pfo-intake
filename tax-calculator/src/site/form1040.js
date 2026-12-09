@@ -130,7 +130,7 @@ function rowsHTML(Fs, rows, email = false) {
       if (o.skip && vals.every((x) => !v0(x))) return '';
       const B = (x) => (o.t ? `<b>${x}</b>` : x);
       const diff = two && vals[0] !== null && vals[1] !== null ? r0(vals[1]) - r0(vals[0]) : null;
-      const chg = diff ? `<font color="${diff < 0 ? '#1a7a3c' : '#b80008'}">${diff > 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('en-US')}</font>` : '';
+      const chg = diff ? `<font color="${(diff < 0) !== !!o.up ? '#1a7a3c' : '#b80008'}">${diff > 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('en-US')}</font>` : '';
       return `<tr><td align="right"><b>${esc(n)}</b></td><td>${B(d)}</td>${vals.map((x) => `<td align="right">${x === null ? '' : B(fmt(x))}</td>`).join('')}${two ? `<td align="right">${chg}</td>` : ''}</tr>`;
     }).join('');
   }
@@ -139,7 +139,8 @@ function rowsHTML(Fs, rows, email = false) {
     if (o.skip && vals.every((x) => x === null || !v0(x))) return '';
     const cells = vals.map((x) => `<td class="v">${x === null ? '' : fmt(x)}</td>`).join('');
     const diff = two && vals[0] !== null && vals[1] !== null ? r0(vals[1]) - r0(vals[0]) : null;
-    const chg = two ? `<td class="v c${diff < 0 ? ' dn' : diff > 0 ? ' up' : ''}">${diff ? (diff > 0 ? '+' : '−') + Math.abs(diff).toLocaleString('en-US') : ''}</td>` : '';
+    const good = o.up ? diff > 0 : diff < 0;
+    const chg = two ? `<td class="v c${diff && good ? ' dn' : diff ? ' up' : ''}">${diff ? (diff > 0 ? '+' : '−') + Math.abs(diff).toLocaleString('en-US') : ''}</td>` : '';
     return `<tr class="${o.t ? 't' : ''}"><td class="n">${esc(n)}</td><td class="d">${d}</td>${cells}${chg}</tr>`;
   }).join('');
 }
@@ -193,12 +194,12 @@ export function form1040HTML(resIn, info, { email = false } = {}) {
     ['22', 'Subtract line 21 from line 18', L('22')],
     ['23', 'Other taxes, including self-employment tax, from Schedule 2, line 21', L('23')],
     ['24', 'Total tax. Add lines 22 and 23', L('24'), { t: true }],
-    ...(info.estimates > 0 ? [
-      ['25', 'Federal income tax withheld <small>(not in the intake)</small>', null],
-      ['26', 'Estimated tax payments', () => info.estimates],
-      ['33', 'Total payments', () => info.estimates, { t: true }],
-      ['34', 'Amount overpaid (refund)', (F) => Math.max(0, info.estimates - F.lines['24'])],
-      ['37', 'Amount you owe', (F) => Math.max(0, F.lines['24'] - info.estimates), { t: true }],
+    ...(info.estimates > 0 || info.withheld > 0 ? [
+      ['25d', 'Federal income tax withheld', () => info.withheld || 0],
+      ['26', 'Estimated tax payments', () => info.estimates || 0],
+      ['33', 'Total payments', () => (info.withheld || 0) + (info.estimates || 0), { t: true }],
+      ['34', 'Amount overpaid (refund)', (F) => Math.max(0, (info.withheld || 0) + (info.estimates || 0) - F.lines['24']), { up: true }],
+      ['37', 'Amount you owe', (F) => Math.max(0, F.lines['24'] - (info.withheld || 0) - (info.estimates || 0)), { t: true }],
     ] : [['25–33', 'Payments and withholding <small>(not in the intake)</small>', null]]),
   ];
   const any = (get) => Fs.some((F) => v0(get(F)));
