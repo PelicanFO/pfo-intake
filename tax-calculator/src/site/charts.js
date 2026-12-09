@@ -134,6 +134,12 @@ export function realisticPath(rate, years) {
   return Array.from({ length: years + 1 }, (_, t) => Math.pow(1 + rate, t));
 }
 
+/** Growth of 1 put in at the start of each of the first n years (n = 1: one-time), at each year 0..years. */
+export function contributionPath(rate, years, n = 1) {
+  const one = realisticPath(rate, years);
+  return one.map((_, t) => { let v = 0; for (let k = 0; k < Math.min(n, t + 1); k++) v += one[t - k]; return v; });
+}
+
 /**
  * groups: [{ label, amount, cls }] one-time amounts at year 0, each drawn as a line at `rate` with a
  * band from rate − spread to rate + spread.
@@ -143,7 +149,7 @@ export function investChart({ years, groups, rate = 0.07, spread = 0.01, xLabel 
   const W = 560, H = 210, top = 16, bottom = 28, left = 52, right = 104;
   const plotW = W - left - right, plotH = H - top - bottom;
   const yrs = Array.from({ length: years + 1 }, (_, i) => i);
-  const val = (g, r, t) => g.amount * realisticPath(r, years)[t];
+  const val = (g, r, t) => g.amount * contributionPath(r, years, g.n || 1)[t];
   const max = niceMax(Math.max(1, ...groups.flatMap((g) => yrs.map((t) => val(g, hi_, t)))));
   const x = (t) => left + (t / years) * plotW;
   const y = (v) => top + plotH - (v / max) * plotH;
