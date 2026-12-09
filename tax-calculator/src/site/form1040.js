@@ -196,7 +196,7 @@ export function form1040HTML(resIn, info, { email = false } = {}) {
     ['24', 'Total tax. Add lines 22 and 23', L('24'), { t: true }],
     ...(info.estimates > 0 || info.withheld > 0 ? [
       ['25d', 'Federal income tax withheld', () => info.withheld || 0],
-      ['26', 'Estimated tax payments', () => info.estimates || 0],
+      ['26', `Estimated tax payments${(info.quarters || []).some((x) => x.amount) ? ` <small>(${info.quarters.map((x) => `Q${x.q} ${fmt(x.amount)}`).join(' · ')})</small>` : ''}`, () => info.estimates || 0],
       ['33', 'Total payments', () => (info.withheld || 0) + (info.estimates || 0), { t: true }],
       ['34', 'Amount overpaid (refund)', (F) => Math.max(0, (info.withheld || 0) + (info.estimates || 0) - F.lines['24']), { up: true }],
       ['37', 'Amount you owe', (F) => Math.max(0, F.lines['24'] - (info.withheld || 0) - (info.estimates || 0)), { t: true }],

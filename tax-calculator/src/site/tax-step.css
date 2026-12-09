@@ -582,3 +582,13 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .tx-est-table td:not(:first-child) { text-align: right; white-space: nowrap; }
 .tx-est-table small { color: var(--text-muted); }
 .tx-est-refund td { font-weight: 600; color: var(--green); }
+.tx-est-tax td { font-weight: 600; color: var(--navy); }
+.tx-est-sub td { padding-top: 12px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--navy); border-top: 1px solid var(--border); }
+.tx-est-q td:first-child { padding-left: 20px; }
+.tx-est-due td:first-child { color: var(--navy); }
+.tx-est-table th:nth-child(2), .tx-est-table td:nth-child(2) { color: var(--text-muted); }
+.tx-est-table { font-size: 13.5px; }
+.tx-est-table td, .tx-est-table th { padding-left: 6px; padding-right: 6px; }
+.tx-est-q td:first-child { white-space: nowrap; padding-left: 14px; }
+.tx-est-table td small { display: block; font-size: 11.5px; }
+.tx-est-q td:first-child small { display: inline; }
