@@ -1026,7 +1026,7 @@ export function estimatesFor(fd, P, today = new Date()) {
   if (!amounts.some((v) => v > 0) && !withheld) return null;
   const y = ty.year;
   const due = [new Date(y, 3, 15), new Date(y, 5, 15), new Date(y, 8, 15), new Date(y + 1, 0, 15)];
-  const quarters = due.map((d, i) => ({ date: shortDate(d), amount: amounts[i], past: today >= new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) }));
+  const quarters = due.map((d, i) => ({ q: i + 1, date: shortDate(d), amount: amounts[i], past: today >= new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) }));
   const estPaid = quarters.filter((q) => q.past).reduce((t, q) => t + q.amount, 0);
   const paid = withheld + estPaid;
   const future = quarters.filter((q) => !q.past);
@@ -1054,15 +1054,19 @@ function estimatesHTML(fd, P) {
     tiles.push(plan.refund > 0.5 ? tile('Refund with the plan', plan.refund, 'good') : tile('Still due with the plan', plan.owe));
   } else if (none.refund > 0.5) tiles.push(tile('Overpaid', none.refund, 'good'));
   const cols = plan ? [none, plan] : [none];
-  const row = (label, get, cls = '') => `<tr class="${cls}"><td>${label}</td>${cols.map((c) => `<td>${money(get(c))}</td>`).join('')}</tr>`;
-  const paidLabel = E.past.length ? `Estimates paid <small>(${E.past.map((q) => q.date).join(', ')})</small>` : 'Estimates paid';
-  const table = `<table class="tx-est-table"><thead><tr><th></th><th>No planning</th>${plan ? '<th>With plan</th>' : ''}</tr></thead><tbody>
-      ${row('Federal tax <small>(Form 1040 line 24)</small>', (c) => c.tax)}
-      ${E.withheld ? row('Federal withholding', () => E.withheld) : ''}
-      ${row(paidLabel, () => E.estPaid)}
-      ${future.map((q) => row(`Due ${q.date}${q.amount ? ` <small>(entered ${money(q.amount)})</small>` : ''}`, (c) => c.each)).join('')}
-      ${future.length ? '' : row(`Balance due ${E.filing}`, (c) => c.owe)}
-      ${row('Refund', (c) => c.refund, 'tx-est-refund')}
+  // Paid = what the client has paid (or scheduled, for a date still to come); the plan columns = what each
+  // quarter needs to be: a quarter already past stays as paid, the ones to come cover what's left.
+  const row = (label, paid, get, cls = '') => `<tr class="${cls}"><td>${label}</td><td>${paid}</td>${cols.map((c) => `<td>${money(get(c))}</td>`).join('')}</tr>`;
+  const qRow = (x) => x.past
+    ? row(`Q${x.q} · ${x.date} <small>paid</small>`, money(x.amount), () => x.amount, 'tx-est-q')
+    : row(`Q${x.q} · ${x.date} <small>due</small>`, x.amount ? `<small>scheduled</small> ${money(x.amount)}` : '—', (c) => c.each, 'tx-est-q tx-est-due');
+  const table = `<table class="tx-est-table"><thead><tr><th></th><th>Paid</th><th>No planning</th>${plan ? '<th>With plan</th>' : ''}</tr></thead><tbody>
+      ${row('Federal tax <small>(Form 1040 line 24)</small>', '', (c) => c.tax, 'tx-est-tax')}
+      ${E.withheld ? row('Federal withholding', money(E.withheld), () => E.withheld) : ''}
+      <tr class="tx-est-sub"><td colspan="${2 + cols.length}">Quarterly estimates</td></tr>
+      ${E.quarters.map(qRow).join('')}
+      ${future.length ? '' : row(`Balance due ${E.filing}`, '', (c) => c.owe)}
+      ${row('Refund', '', (c) => c.refund, 'tx-est-refund')}
     </tbody></table>`;
   return section(`Estimated tax payments · ${E.year}`, `<div class="tx-est-tiles">${tiles.join('')}</div>${table}`, { cls: 'tx-est' });
 }
@@ -1440,6 +1444,7 @@ export function renderTaxDetail(root, fdIn, _from = {}, handlers) {
         <tbody>${breakdownRows(ctx, plan, pv)}</tbody></table></div>
         <div class="tx-savings-line"><span>Estimated savings</span><b class="${savings < 0 ? 'down' : 'up'}">${money(savings)}</b></div>
       </section>
+      ${estimatesHTML(fd, P)}
       ${growthSectionHTML(P, fd)}
       <section class="tx-card"><h3>How it's calculated</h3>${how}</section>`;
   };
@@ -1648,6 +1653,7 @@ export function form1040Drafts(fdIn, clientName = '') {
   const info = { name, spouse: fd.spouse_name || '', filingStatus: a.model.profile.filingStatus, year: a.model.year, stateName: a.stateName,
     basis: a.taxYear.basis === 'prior' ? `based on ${a.taxYear.year} income` : '',
     estimates: a.taxYear.basis === 'current' ? EST_FIELDS.reduce((t, k) => t + Math.max(0, num(fd[k])), 0) : 0,
+    quarters: a.taxYear.basis === 'current' ? EST_FIELDS.map((k, i) => ({ q: i + 1, amount: Math.max(0, num(fd[k])) })) : [],
     withheld: a.taxYear.basis === 'current' ? Math.max(0, num(fd[WITHHOLDING_FIELD])) : 0 };
   const none = a.comparison.blocks.base.scenarios.none;
   const draft = (id, label, res, i, extra = {}) => ({ id, label, ...extra, html: form1040HTML(res, { ...info, ...i }), email: form1040HTML(res, { ...info, ...i }, { email: true }) });
