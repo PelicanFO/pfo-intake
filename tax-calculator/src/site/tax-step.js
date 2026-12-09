@@ -17,6 +17,7 @@ import { ALL_OFF, normalizeRules } from '../engine/rules.js';
 import { computeReturn } from '../engine/taxReturn.js';
 import { STRATEGIES, defaultParams } from '../strategies/index.js';
 import { stateCodeFor } from '../tables/states/index.js';
+import { federalTables } from '../tables/federal.js';
 import { money, pct } from '../engine/ledger.js';
 import { augustaRule, familyPayroll, FOUNDATIONAL_PARAMS, entityOf } from './foundational.js';
 import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_SCOPES, ITEM_KINDS, INCOME_KINDS, lineItemsOf, baseIncomeItems } from './plan.js';
@@ -90,13 +91,20 @@ export function foundationResult(cmp, model, kind) {
 export const INCOME_FIELDS = ['w2_income', 'business_income', 'st_cap_gains', 'lt_cap_gains', 'interest_income', 'qualified_dividends', 'nonqualified_dividends', 'other_income', 'federal_tax_liability', 'state_tax_liability'];
 export const CURRENT_PREFIX = 'cy_';
 const PLAN_YEAR = defaultModel().year;
+/**
+ * The tax year a client is planned in: the year the client was created (fd.__planYear, added by the site
+ * and never saved), never before 2026, so clients created in 2026 keep 2026 and the intake's year labels
+ * always match the plan. Later years without published tables use indexed estimates (tables/federal.js).
+ */
+export const planYearOf = (fd = {}) => Math.max(PLAN_YEAR, Math.round(num(fd.__planYear)) || PLAN_YEAR);
 
 /** Which year's income the plan uses: { basis: 'current'|'prior', year, label, short, fallback }. */
 export function taxYearOf(fd = {}) {
   const wants = (fd.__tax || {}).taxYear === 'current';
   const hasCurrent = INCOME_FIELDS.slice(0, 8).some((k) => num(fd[CURRENT_PREFIX + k]) !== 0);
-  if (wants && hasCurrent) return { basis: 'current', year: PLAN_YEAR, label: `${PLAN_YEAR} tax year (current year)`, short: `${PLAN_YEAR} tax year`, fallback: false };
-  const y = PLAN_YEAR - 1;
+  const Y = planYearOf(fd), est = federalTables(Y).estimated ? ' (estimated tax tables)' : '';
+  if (wants && hasCurrent) return { basis: 'current', year: Y, label: `${Y} tax year (current year)${est}`, short: `${Y} tax year${est}`, fallback: false };
+  const y = Y - 1;
   return { basis: 'prior', year: y, label: `Prior tax year (${y} income)`, short: `Prior year (${y})`, fallback: wants };
 }
 
@@ -118,6 +126,7 @@ export function intakeToModel(fdIn = {}) {
   const notes = [];
   if (ty.fallback) notes.push({ text: `Current-year income not entered — using ${ty.year} income.`, section: 'income' });
   const m = defaultModel();
+  m.year = planYearOf(fdIn);
   const p = m.profile;
 
   let fs = FILING[fd.filing_status];
@@ -1261,7 +1270,7 @@ function optionsHTML(built, saved, fd, { addScope = 'plan' } = {}) {
     aug.homeValue ? `Blank = estimated at 0.1% of the ${money(aug.homeValue)} home value (max $3,000).` : 'No home value in the intake; enter a rate.', 'tx-money');
   html += `<div class="tx-assume-title">Family Payroll</div>`;
   html += plain('payrollKids', 'Children employed', set('payrollKids') ? saved.payrollKids : '', String(pay.eligibleCount || 0), `Blank = children aged ${FOUNDATIONAL_PARAMS.childMinAge}–${FOUNDATIONAL_PARAMS.childMaxAge} in the intake.`);
-  html += plain('payrollWage', 'Wages per child', set('payrollWage') ? commas(saved.payrollWage) : '', commas(pay.stdSingle), `Blank = the 2026 standard deduction (${money(pay.stdSingle)}).`, 'tx-money');
+  html += plain('payrollWage', 'Wages per child', set('payrollWage') ? commas(saved.payrollWage) : '', commas(pay.stdSingle), `Blank = the ${built.model.year} standard deduction (${money(pay.stdSingle)}).`, 'tx-money');
   for (const s of Object.values(STRATEGIES).filter((x) => x.id !== 'solar')) {
     html += `<div class="tx-assume-title">${esc(s.name)}</div>`;
     for (const p of s.params) {

@@ -252,3 +252,21 @@ suite('Site: owner\'s benefit plan contributions over several years (v1.17.11)',
   t.close(p10[20], want, 1e-9, '10 years: each contribution grows from its own year');
   t.close(p10[2], 1.07 ** 2 + 1.07 + 1, 1e-9, 'year 2: three contributions in so far');
 });
+
+suite('Site: plan year follows the client\'s creation year (v1.17.13)', (t) => {
+  const base = { filing_status: 'Married filing jointly', state: 'Texas', age: '55', cy_w2_income: '400000', cy_est_q1: '10000', __tax: { taxYear: 'current', selectMode: true } };
+  const a26 = analyze(base), a26b = analyze({ ...base, __planYear: 2026 }), a25 = analyze({ ...base, __planYear: 2025 });
+  t.equal(a26.model.year, 2026, 'no plan year: 2026');
+  t.equal(JSON.stringify(a26b.comparison.blocks.base.scenarios.none.rows), JSON.stringify(a26.comparison.blocks.base.scenarios.none.rows), '2026 clients: identical figures');
+  t.equal(a25.model.year, 2026, 'never before 2026');
+  const a27 = analyze({ ...base, __planYear: 2027 });
+  t.equal(a27.model.year, 2027, 'created in 2027: 2027 tax year');
+  t.equal(a27.taxYear.short, '2027 tax year', 'labelled 2027 (official tables)');
+  t.ok(a27.comparison.blocks.base.scenarios.none.rows.totalTax < a26.comparison.blocks.base.scenarios.none.rows.totalTax, '2027 brackets are higher, so less tax on the same income');
+  const E = estimatesFor({ ...base, __planYear: 2027 }, planFor({ ...base, __planYear: 2027 }), new Date(2027, 0, 20));
+  t.equal(E.quarters[0].date, '4/15/27', 'estimate dates follow the plan year');
+  t.equal(E.quarters[3].date, '1/15/28', 'Q4 is January of the next year');
+  t.equal(E.paid, 0, 'in January 2027 no 2027 estimate is due yet');
+  t.ok(/estimated/.test(analyze({ ...base, __planYear: 2028 }).taxYear.short), '2028: estimated tables, labelled');
+  t.equal(form1040Drafts({ ...base, __planYear: 2027 }).year, 2027, '1040 draft for 2027');
+});

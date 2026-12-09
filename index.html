@@ -820,7 +820,7 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.17.12'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.17.13'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -1269,7 +1269,7 @@ async function openTaxStep(view) {
   try {
     const mod = await loadTaxModule();
     const v = view === '1040' ? '1040' : 'plan';
-    const status = mod.renderTaxStep(root, currentFormData, {
+    const status = mod.renderTaxStep(root, taxFormData(currentFormData, currentClientId), {
       save: inputs => { currentFormData.__tax = inputs; autosave(); },
       editIntake: sectionId => goToIntakeSection(sectionId),
       openDetail: (scenario, block) => openTaxDetail(scenario, block),
@@ -1359,7 +1359,11 @@ function taxFormData(fd, clientId) {
   const add = {};
   if (t.taxYear === undefined && created >= TAX_CURRENT_YEAR_SINCE) add.taxYear = 'current';
   if (t.incomeBuffer === undefined && created >= TAX_BUFFER_SINCE) add.incomeBuffer = 0.1;
-  return Object.keys(add).length ? {...fd, __tax: {...t, ...add}} : fd;
+  // The tax year the plan uses = the year the client was created, like the intake's {CY} labels (never
+  // saved; the tax module keeps 2026 as the earliest). Unknown creation date: left to the module (2026).
+  const planYear = Number.isFinite(created) ? new Date(created).getFullYear() : null;
+  const out = Object.keys(add).length ? {...fd, __tax: {...t, ...add}} : fd;
+  return planYear ? {...out, __planYear: planYear} : out;
 }
 function currentTaxSummary() {
   try { return (taxModule && currentClientId) ? taxModule.taxSummary(taxFormData(currentFormData, currentClientId)) : null; }
