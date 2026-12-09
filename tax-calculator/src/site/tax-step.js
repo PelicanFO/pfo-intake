@@ -1008,11 +1008,13 @@ function resultsHTML(P, tips, fd) {
 
 // ------------------------------------------------------------------ estimated tax payments
 export const EST_FIELDS = ['cy_est_q1', 'cy_est_q2', 'cy_est_q3', 'cy_est_q4'];
+export const WITHHOLDING_FIELD = 'cy_fed_withholding';
 const shortDate = (d) => `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear() % 100).padStart(2, '0')}`;
 
 /**
  * The client's federal estimated payments for the plan year against the federal tax (Form 1040 line 24)
- * with no planning and with the selected plan. A payment whose due date has passed counts as paid; what's
+ * with no planning and with the selected plan. The year's federal withholding counts in full (the IRS treats
+ * it as paid evenly through the year). A payment whose due date has passed counts as paid; what's
  * left of the tax is spread over the payments still to come. Only for plans on current-year income.
  * Returns null when there's nothing to show.
  */
@@ -1020,11 +1022,13 @@ export function estimatesFor(fd, P, today = new Date()) {
   const ty = P.a.taxYear;
   if (ty.basis !== 'current') return null;
   const amounts = EST_FIELDS.map((k) => Math.max(0, num(fd[k])));
-  if (!amounts.some((v) => v > 0)) return null;
+  const withheld = Math.max(0, num(fd[WITHHOLDING_FIELD]));
+  if (!amounts.some((v) => v > 0) && !withheld) return null;
   const y = ty.year;
   const due = [new Date(y, 3, 15), new Date(y, 5, 15), new Date(y, 8, 15), new Date(y + 1, 0, 15)];
   const quarters = due.map((d, i) => ({ date: shortDate(d), amount: amounts[i], past: today >= new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) }));
-  const paid = quarters.filter((q) => q.past).reduce((t, q) => t + q.amount, 0);
+  const estPaid = quarters.filter((q) => q.past).reduce((t, q) => t + q.amount, 0);
+  const paid = withheld + estPaid;
   const future = quarters.filter((q) => !q.past);
   const tax = (res) => Math.max(0, form1040Lines(res).lines['24']);
   const side = (t) => {
@@ -1034,7 +1038,7 @@ export function estimatesFor(fd, P, today = new Date()) {
   const hasPlan = P.mode !== 'none' && P.shares.length > 0 && (P.plan.savings > 0.5 || !!(fd.__tax || {}).plan);
   const none = side(tax(P.a.comparison.blocks.base.scenarios.none));
   const plan = hasPlan ? side(tax(P.plan.res)) : null;
-  return { year: y, quarters, past: quarters.filter((q) => q.past), future, paid, none, plan,
+  return { year: y, quarters, past: quarters.filter((q) => q.past), future, withheld, estPaid, paid, none, plan,
     avoided: plan && future.length ? Math.max(0, none.owe - plan.owe) : 0, filing: `4/15/${String((y + 1) % 100).padStart(2, '0')}` };
 }
 
@@ -1054,7 +1058,8 @@ function estimatesHTML(fd, P) {
   const paidLabel = E.past.length ? `Estimates paid <small>(${E.past.map((q) => q.date).join(', ')})</small>` : 'Estimates paid';
   const table = `<table class="tx-est-table"><thead><tr><th></th><th>No planning</th>${plan ? '<th>With plan</th>' : ''}</tr></thead><tbody>
       ${row('Federal tax <small>(Form 1040 line 24)</small>', (c) => c.tax)}
-      ${row(paidLabel, () => E.paid)}
+      ${E.withheld ? row('Federal withholding', () => E.withheld) : ''}
+      ${row(paidLabel, () => E.estPaid)}
       ${future.map((q) => row(`Due ${q.date}${q.amount ? ` <small>(entered ${money(q.amount)})</small>` : ''}`, (c) => c.each)).join('')}
       ${future.length ? '' : row(`Balance due ${E.filing}`, (c) => c.owe)}
       ${row('Refund', (c) => c.refund, 'tx-est-refund')}
@@ -1636,7 +1641,8 @@ export function form1040Drafts(fdIn, clientName = '') {
   const name = [fd.fname, fd.lname].filter(Boolean).join(' ') || clientName;
   const info = { name, spouse: fd.spouse_name || '', filingStatus: a.model.profile.filingStatus, year: a.model.year, stateName: a.stateName,
     basis: a.taxYear.basis === 'prior' ? `based on ${a.taxYear.year} income` : '',
-    estimates: a.taxYear.basis === 'current' ? EST_FIELDS.reduce((t, k) => t + Math.max(0, num(fd[k])), 0) : 0 };
+    estimates: a.taxYear.basis === 'current' ? EST_FIELDS.reduce((t, k) => t + Math.max(0, num(fd[k])), 0) : 0,
+    withheld: a.taxYear.basis === 'current' ? Math.max(0, num(fd[WITHHOLDING_FIELD])) : 0 };
   const none = a.comparison.blocks.base.scenarios.none;
   const draft = (id, label, res, i, extra = {}) => ({ id, label, ...extra, html: form1040HTML(res, { ...info, ...i }), email: form1040HTML(res, { ...info, ...i }, { email: true }) });
   // version / sub: the heading each draft gets in the email, so it's clear which one is which.
