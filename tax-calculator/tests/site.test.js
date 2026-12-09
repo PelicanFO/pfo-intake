@@ -1,7 +1,8 @@
 // The intake site's tax step: intake mapping, suggestions and the Review & Share summary.
 import { suite } from './harness.js';
 import { augustaRule, familyPayroll } from '../src/site/foundational.js';
-import { planFor, analyze, suggestions, taxSummary, taxDeferredBalance, futureValue, futureValueOfAnnual, dbMaxForAge, foundationResult, ADVANCED, COMBINED, withAutoDb, dbSuggestion } from '../src/site/tax-step.js';
+import { form1040Lines } from '../src/site/form1040.js';
+import { estimatesFor, form1040Drafts, planFor, analyze, suggestions, taxSummary, taxDeferredBalance, futureValue, futureValueOfAnnual, dbMaxForAge, foundationResult, ADVANCED, COMBINED, withAutoDb, dbSuggestion } from '../src/site/tax-step.js';
 
 const LA = { filing_status: 'Married filing jointly', state: 'Louisiana' };
 
@@ -207,4 +208,28 @@ suite('Site: charitable limit is 50% of AGI', (t) => {
   t.equal(P.mode, 'recommended', 'existing client still shows its plan as the recommended plan');
   const at30 = planFor(withAutoDb({ ...fd, __tax: { ...fd.__tax, params: { charitable: { giftType: 'property' } } } }));
   t.equal(JSON.stringify(P.sel), JSON.stringify(at30.sel), 'same selection as under the 30% limit');
+});
+
+suite('Site: estimated tax payments (v1.17.9)', (t) => {
+  const fd = withAutoDb({ filing_status: 'Married filing jointly', state: 'Texas', age: '55', cy_business_income: '1000000', business_entity: 'S-Corp',
+    cy_est_q1: '60,000', cy_est_q2: '60000', cy_est_q3: '60000', cy_est_q4: '60000', __tax: { taxYear: 'current' } });
+  const none = planFor({ ...fd, __tax: { ...fd.__tax, selectMode: true } });
+  const dec = new Date(2026, 11, 8);
+  const E0 = estimatesFor(fd, none, dec);
+  const N = form1040Lines(none.a.comparison.blocks.base.scenarios.none).lines['24'];
+  t.equal(E0.paid, 180000, 'three dates passed by Dec 8: 180,000 paid');
+  t.equal(E0.future.length, 1, '1/15/27 still to come');
+  t.close(E0.none.owe, Math.max(0, N - 180000), 0.01, 'no planning: tax minus estimates paid is still due');
+  t.equal(E0.plan, null, 'no plan selected: no plan column');
+  const P = planFor({ ...fd, __tax: { ...fd.__tax, plan: none.rec } });
+  const E = estimatesFor(fd, P, dec);
+  const T = form1040Lines(P.plan.res).lines['24'];
+  t.ok(T < N, `plan lowers federal tax (${Math.round(N)} → ${Math.round(T)})`);
+  t.close(E.avoided, Math.max(0, N - 180000) - Math.max(0, T - 180000), 0.01, 'estimates avoided = drop in what is still due');
+  t.close(E.plan.refund, Math.max(0, 180000 - T), 0.01, 'refund = paid above the plan tax');
+  const after = estimatesFor(fd, P, new Date(2027, 1, 1));
+  t.equal(after.future.length, 0, 'after 1/15/27 every payment counts as paid');
+  t.equal(estimatesFor({ ...fd, cy_est_q1: '', cy_est_q2: '', cy_est_q3: '', cy_est_q4: '' }, P, dec), null, 'no estimates entered: nothing shown');
+  const D = form1040Drafts(fd);
+  t.ok(/Estimated tax payments/.test(D.drafts[0].html), '1040 draft shows line 26');
 });
