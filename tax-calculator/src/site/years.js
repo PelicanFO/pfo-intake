@@ -163,6 +163,7 @@ export function applyOutcomes(taxIn, parts, outcomes, fromYear, onlyKey = null) 
   const by = Object.fromEntries((parts || []).map((p) => [p.key, p]));
   const sel = { ...(tax.outcomeSel || {}) };
   const carried = tax.carried || {};   // selected when the year started (carriedPlan)
+  const dbOurs = !!(carried.db || sel.db);   // the OBP amount is only ever set or cleared when an answer or the carry put it there
   let plan = null;
   for (const k of ONGOING) {
     if (!by[k] || (onlyKey && k !== onlyKey)) continue;
@@ -175,8 +176,8 @@ export function applyOutcomes(taxIn, parts, outcomes, fromYear, onlyKey = null) 
     else if (o.status === 'not' && sel[k]) { edit()[k] = false; delete sel[k]; }
     if (k === 'db') {
       const amt = actualAmount(by.db, o);
-      if (amt !== null && (cur || (plan && plan.db))) { tax.dbContribution = amt; tax.dbFromOutcome = amt; }
-      else if (o.status === 'not' && tax.dbFromOutcome !== undefined && tax.dbContribution === tax.dbFromOutcome) { delete tax.dbContribution; delete tax.dbFromOutcome; }
+      if (amt !== null && dbOurs && (plan || tax.plan || {}).db) { tax.dbContribution = amt; tax.dbFromOutcome = amt; }
+      else if (o.status === 'not' && dbOurs && tax.dbFromOutcome !== undefined && tax.dbContribution === tax.dbFromOutcome) { delete tax.dbContribution; delete tax.dbFromOutcome; }
     }
   }
   if (plan) tax.plan = plan;

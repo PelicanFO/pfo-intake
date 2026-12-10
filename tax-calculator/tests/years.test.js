@@ -1,7 +1,7 @@
 // Plan years: rolling a client into the next year, and tax tables by year.
 import { suite } from './harness.js';
 import { rollForward, carriedPlan, carryPriorities, nextPlanYear, bumpAgeList, applyOutcomes, suggestedCarryforwards, actualAmount, trancheValue } from '../src/site/years.js';
-import { analyze, taxYearOf, planYearOf } from '../src/site/tax-step.js';
+import { analyze, taxYearOf, planYearOf, ownSelection } from '../src/site/tax-step.js';
 import { computeReturn, emptySituation } from '../src/engine/taxReturn.js';
 import { ALL_ON } from '../src/engine/rules.js';
 import { federalTables, hasOfficialTables } from '../src/tables/federal.js';
@@ -193,6 +193,17 @@ suite('Plan years: answers never override the advisor\'s own choices', (t) => {
   const back = applyOutcomes(off, parts, { db: { status: 'changed', amount: 150000 } }, 2026, 'db');
   t.equal(back.plan.db, true, 'changed back to a different amount: carried OBP selected again');
   t.equal(back.dbContribution, 150000, 'changed back: the actual amount');
+  // The advisor's own OBP (nothing carried): answers never change or remove its amount.
+  const mine = { plan: { db: true, augusta: false, adv: [] }, dbContribution: 80000 };
+  const imp = applyOutcomes(mine, parts, { db: { status: 'done' } }, 2026, 'db');
+  t.equal(imp.dbContribution, 80000, 'implemented: the advisor\'s own amount kept');
+  const not = applyOutcomes(imp, parts, { db: { status: 'not' } }, 2026, 'db');
+  t.equal(not.dbContribution, 80000, 'not implemented: the advisor\'s own amount kept');
+  t.equal(not.plan.db, true, 'not implemented: the advisor\'s own selection kept');
+  // A carried strategy the advisor re-picks is theirs: "Not implemented" leaves it.
+  const re = carriedPlan({ sel: { augusta: true }, parts, dbYears: 1 });
+  ownSelection(re, 'augusta');
+  t.equal(applyOutcomes(re, parts, { augusta: { status: 'not' } }, 2026, 'augusta').plan.augusta, true, 're-picked by the advisor: kept');
 });
 
 suite('Plan years: tax plan selections carry into the next year', (t) => {

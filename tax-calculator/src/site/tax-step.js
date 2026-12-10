@@ -799,6 +799,14 @@ export function renderTaxStep(root, fd, handlers) {
  * and the strategy detail pages. Edits `saved`; draw() redraws the page and the strategy list,
  * drawOptions() the line items and options. Each handler returns true when it handled the event.
  */
+/** The advisor chose strategy k (or the whole selection): it is theirs now, so last year's answers no longer change it. */
+export function ownSelection(saved, k = null) {
+  for (const f of ['outcomeSel', 'carried']) {
+    if (!saved[f]) continue;
+    if (k === null) delete saved[f];
+    else { const o = { ...saved[f] }; delete o[k]; if (Object.keys(o).length) saved[f] = o; else delete saved[f]; }
+  }
+}
 function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
   // Plan-wide line items go in the plan (a client with no saved plan and no selection yet starts one).
   const addDedToPlan = () => {
@@ -856,12 +864,13 @@ function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
       else sel.adv = sel.adv.filter((x) => x !== id);
     } else sel[k] = el.checked;
     saved.plan = sel;
+    ownSelection(saved, k.startsWith('adv:') ? null : k);
     now();
     return true;
   };
   const click = (e) => {
-    if (e.target.closest('[data-tx-recommended]')) { const P = planFor(effective()); saved.plan = { ...P.rec, adv: [...P.rec.adv] }; now(); return true; }
-    if (e.target.closest('[data-tx-clear]')) { saved.plan = { ...EMPTY_SEL, adv: [] }; now(); return true; }
+    if (e.target.closest('[data-tx-recommended]')) { const P = planFor(effective()); saved.plan = { ...P.rec, adv: [...P.rec.adv] }; ownSelection(saved); now(); return true; }
+    if (e.target.closest('[data-tx-clear]')) { saved.plan = { ...EMPTY_SEL, adv: [] }; ownSelection(saved); now(); return true; }
     const add = e.target.closest('[data-tx-add]');
     if (add) {
       const P = planFor(effective());
