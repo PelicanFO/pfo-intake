@@ -1,6 +1,6 @@
 // Plan years: rolling a client into the next year, and tax tables by year.
 import { suite } from './harness.js';
-import { rollForward, carryPriorities, nextPlanYear, bumpAgeList, applyOutcomes, suggestedCarryforwards, actualAmount, trancheValue } from '../src/site/years.js';
+import { rollForward, carriedPlan, carryPriorities, nextPlanYear, bumpAgeList, applyOutcomes, suggestedCarryforwards, actualAmount, trancheValue } from '../src/site/years.js';
 import { analyze, taxYearOf, planYearOf } from '../src/site/tax-step.js';
 import { computeReturn, emptySituation } from '../src/engine/taxReturn.js';
 import { ALL_ON } from '../src/engine/rules.js';
@@ -143,8 +143,12 @@ suite('Plan years: what was implemented last year shapes the new year', (t) => {
   t.equal(actualAmount(parts[0], undefined), null, 'not answered: nothing assumed');
   const out = { db: { status: 'changed', amount: 180000 }, augusta: { status: 'not' }, leap: { status: 'done' }, roth: { status: 'done' } };
   const tax = applyOutcomes({ selectMode: true }, parts, out, 2026);
-  t.equal(tax.plan.db, true, 'OBP implemented: selected again');
-  t.equal(tax.dbContribution, 180000, 'OBP contribution = the actual amount');
+  t.ok(!tax.plan.db, 'OBP implemented but not carried: not selected just for that');
+  t.equal(tax.dbContribution, undefined, 'OBP not carried: no contribution set');
+  // Carried (Years contributing > 1 last year): "Different amount" sets this year's contribution.
+  const carriedTax = applyOutcomes(carriedPlan({ sel: { db: true }, parts, dbYears: 3 }), parts, out, 2026, 'db');
+  t.equal(carriedTax.plan.db, true, 'OBP carried: stays selected');
+  t.equal(carriedTax.dbContribution, 180000, 'OBP carried: contribution = the actual amount');
   t.equal(tax.plan.augusta, false, 'Augusta not implemented: not selected');
   t.equal(tax.plan.roth, true, 'Roth ladder continues');
   t.equal(tax.plan.adv.length, 0, 'LEAP is not selected again (new tranche is optional)');
@@ -176,16 +180,42 @@ suite('Plan years: answers never override the advisor\'s own choices', (t) => {
   // Advisor already chose Augusta for this year; answering "not implemented" for last year leaves it on.
   const own = applyOutcomes({ plan: { db: false, augusta: true, adv: [] } }, parts, { augusta: { status: 'not' } }, 2026, 'augusta');
   t.equal(own.plan.augusta, true, 'advisor\'s own selection kept');
-  // OBP set from an answer, then the advisor types a new contribution; answering LEAP leaves it.
-  let tx = applyOutcomes({}, parts, { db: { status: 'done' } }, 2026, 'db');
+  // OBP carried from last year, then the advisor types a new contribution; answering LEAP leaves it.
+  let tx = applyOutcomes(carriedPlan({ sel: { db: true }, parts, dbYears: 2 }), parts, { db: { status: 'done' } }, 2026, 'db');
   tx = { ...tx, dbContribution: 250000 };
   tx = applyOutcomes(tx, parts, { db: { status: 'done' }, leap: { status: 'done' } }, 2026, 'leap');
   t.equal(tx.dbContribution, 250000, 'a later row\'s answer keeps the advisor\'s contribution');
   t.equal(tx.leapTranches.length, 1, 'LEAP recorded');
-  // Turning OBP off again only removes what the answer added.
-  const off = applyOutcomes(applyOutcomes({}, parts, { db: { status: 'done' } }, 2026, 'db'), parts, { db: { status: 'not' } }, 2026, 'db');
-  t.equal(off.plan.db, false, 'answer changed to not: selection removed');
-  t.equal(off.dbContribution, undefined, 'answer changed to not: the amount it set removed');
+  // "Not implemented" removes a carried OBP and the amount carried with it.
+  const off = applyOutcomes(carriedPlan({ sel: { db: true }, parts, dbYears: 2 }), parts, { db: { status: 'not' } }, 2026, 'db');
+  t.equal(off.plan.db, false, 'not implemented: carried selection removed');
+  t.equal(off.dbContribution, undefined, 'not implemented: the carried amount removed');
+  const back = applyOutcomes(off, parts, { db: { status: 'changed', amount: 150000 } }, 2026, 'db');
+  t.equal(back.plan.db, true, 'changed back to a different amount: carried OBP selected again');
+  t.equal(back.dbContribution, 150000, 'changed back: the actual amount');
+});
+
+suite('Plan years: tax plan selections carry into the next year', (t) => {
+  const parts = [{ key: 'db', amount: 120000 }, { key: 'augusta', amount: 30000 }, { key: 'leap', amount: 90000 }];
+  const prev = { age: '50', __tax: { selectMode: true, plan: { db: true, augusta: true, payroll: false, roth: true, adv: ['leap'] }, dbYears: 3, incomeBuffer: 0.1 } };
+  const plan = { sel: prev.__tax.plan, parts, dbYears: 3 };
+  const tax = rollForward(prev, { fromYear: 2026, toYear: 2027, plan }).answers.__tax;
+  t.equal(tax.plan.db, true, 'OBP with years left: selected');
+  t.equal(tax.dbContribution, 120000, 'OBP: last year\'s contribution');
+  t.equal(tax.dbYears, 2, 'OBP: one year fewer left');
+  t.equal(tax.plan.augusta, true, 'Augusta Rule carried');
+  t.equal(tax.plan.roth, false, 'Roth conversion picked again each year');
+  t.equal(tax.plan.adv.length, 0, 'LEAP not carried (new optional tranche)');
+  t.equal(tax.outcomeSel.db && tax.outcomeSel.augusta, true, 'carried strategies can be turned off by "Not implemented"');
+  const last = rollForward(prev, { fromYear: 2026, toYear: 2027, plan: { ...plan, dbYears: 2 } }).answers.__tax;
+  t.equal(last.plan.db, true, 'OBP in its last year: selected');
+  t.equal(last.dbYears, undefined, 'OBP last year: no years left after it');
+  const once = rollForward(prev, { fromYear: 2026, toYear: 2027, plan: { ...plan, dbYears: 1 } }).answers.__tax;
+  t.equal(once.plan.db, false, 'OBP for one year only: not carried');
+  t.equal(once.dbContribution, undefined, 'OBP for one year only: no amount carried');
+  const nothing = rollForward(prev, { fromYear: 2026, toYear: 2027, plan: null }).answers.__tax;
+  t.equal(nothing.plan, undefined, 'no plan last year: nothing selected');
+  t.equal(rollForward({ __tax: { carryforwards: { nol: 5 } } }, { fromYear: 2026, toYear: 2027 }).answers.__tax.carryforwards.nol, 5, 'carryforwards carry over');
 });
 
 suite('Plan years: an NOL not used this year carries on', (t) => {

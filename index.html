@@ -428,7 +428,7 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 .flow-step.active .flow-num{background:var(--navy);border-color:var(--navy);color:#fff;}
 .flow-step:disabled{cursor:not-allowed;opacity:.45;}
 .flow-sep{flex:1 1 10px;min-width:10px;height:1px;background:var(--border);}
-/* Plan years: the year control beside the client steps, the notice under them, the review page */
+/* Plan years: the year control beside the client steps, and the notice under them */
 .client-bar{display:flex;align-items:stretch;gap:8px;margin:-.75rem 0 1.5rem;}
 .client-bar .flow-stepper{margin:0;flex:1;min-width:0;}
 .year-ctl{position:relative;flex-shrink:0;}
@@ -437,7 +437,6 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 .year-btn b{font-size:15px;font-weight:600;color:var(--navy);letter-spacing:.01em;}
 .year-btn .year-caret{font-size:10px;color:var(--text-light);}
 .year-btn.prior{background:var(--cream);}
-.year-btn.closed{background:var(--cream);}
 .year-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:400;min-width:250px;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 30px rgba(15,37,53,.14);padding:6px;display:none;}
 .year-menu.open{display:block;}
 .year-menu-label{font-size:10.5px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--text-light);padding:6px 10px 4px;}
@@ -446,58 +445,107 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 .year-item.current{font-weight:600;color:var(--navy);}
 .year-item .year-check{margin-left:auto;color:var(--navy);font-size:12px;}
 .year-menu hr{border:none;border-top:1px solid var(--border);margin:6px 4px;}
-.year-chip{display:inline-flex;align-items:center;font-size:10.5px;font-weight:500;padding:1px 8px;border-radius:99px;letter-spacing:.02em;white-space:nowrap;}
-.year-chip.open{background:var(--green-row);color:var(--green);border:1px solid rgba(26,122,60,.15);}
-.year-chip.closed{background:var(--cream-dark);color:var(--text-muted);border:1px solid var(--border);}
 .year-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-.75rem 0 1.25rem;padding:9px 10px 9px 14px;border-radius:10px;font-size:13px;line-height:1.4;background:var(--white);border:1px solid var(--border);color:var(--text);}
-.year-note.closed{background:var(--cream-dark);border-color:var(--border);color:var(--text-muted);}
 .year-note .btn{margin-left:auto;}
-.year-seg{display:flex;gap:6px;flex-wrap:wrap;}
 .home-tabs{display:flex;gap:6px;justify-content:center;margin-bottom:1rem;flex-wrap:wrap;}
-.home-client-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border);}
+#home-existing-list{max-height:min(420px,52vh);overflow-y:auto;margin:0 -6px;padding:0 6px;overscroll-behavior:contain;}
+.home-client-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--border);}
 .home-client-row:first-child{border-top:none;}
 .home-client-row .hc-name{font-weight:500;color:var(--navy);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.prev-hint{font-size:12px;color:var(--text-light);margin-top:5px;line-height:1.4;}
-.prev-hint b{font-weight:500;color:var(--text-muted);}
-.cf-compare{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-muted);cursor:pointer;margin:-.25rem 0 1rem;width:max-content;}
-.cf-compare input{accent-color:var(--navy);}
+.hc-years{display:flex;gap:4px;flex-shrink:0;}
+.hc-year{border:1px solid var(--border);background:var(--cream);color:var(--navy);border-radius:99px;padding:2px 9px;font:600 11.5px 'DM Sans',sans-serif;cursor:pointer;}
+.hc-year:hover{border-color:var(--navy);}
 .cf-tag-year{background:var(--cream);color:var(--navy);border:1px solid var(--border);font-weight:600;}
-.cf-tag-closed{background:var(--cream-dark);color:var(--text-muted);border:1px solid var(--border);}
-.rv-sec{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:start;}
-.rv-sec + .rv-sec{border-top:1px solid var(--border);margin-top:1rem;padding-top:1rem;}
-.rv-title{display:flex;align-items:center;gap:8px;font-family:'Cormorant Garamond',serif;font-size:18px;font-weight:600;color:var(--navy);}
-.rv-facts{grid-column:1;display:flex;flex-wrap:wrap;gap:3px 18px;font-size:13px;color:var(--text);line-height:1.5;}
-.rv-actions{grid-column:2;grid-row:1 / span 2;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;}
-.rv-state{font-size:11px;font-weight:500;padding:1px 8px;border-radius:99px;}
-.rv-state.same{background:var(--green-row);color:var(--green);}
-.rv-state.updated{background:#e8eef7;color:var(--navy-mid);}
-.rv-head{font-family:'Cormorant Garamond',serif;font-size:19px;font-weight:600;color:var(--navy);margin-top:2px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
-.rv-count{font-family:'DM Sans',sans-serif;font-size:11.5px;font-weight:500;color:var(--text-muted);background:var(--cream-dark);border-radius:99px;padding:2px 9px;}
-.rv-items{display:flex;flex-direction:column;gap:6px;margin-top:.5rem;}
-.rv-item{display:flex;align-items:center;gap:10px;font-size:13.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--cream);}
-.rv-item .rv-amt{margin-left:auto;font-weight:600;color:var(--navy);}
-.rv-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:1.5rem;}
-.imp-list{display:flex;flex-direction:column;}
-.imp-row{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--border);}
-.imp-row:first-child{border-top:none;padding-top:0;}
-.imp-name{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:2px;}
-.imp-name b{font-weight:500;color:var(--navy);font-size:14px;}
-.imp-name span{font-size:12.5px;color:var(--text-muted);}
-.imp-amt{width:170px;}
-.imp-amt input{padding:7px 12px 7px 24px;font-size:13.5px;}
-.imp-cf-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:1.25rem 0 .6rem;padding-top:1rem;border-top:1px solid var(--border);font-size:13px;font-weight:600;color:var(--navy);}
-.imp-cf-head span{font-weight:400;color:var(--text-muted);}
-.imp-cf-head .btn{margin-left:auto;}
-.imp-cf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
-.imp-cf{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);}
-.imp-cf input{padding:8px 12px 8px 24px;font-size:13.5px;}
-.imp-cf small{font-size:11.5px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--text-light);}
-@media(max-width:900px){.imp-cf-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
-@media(max-width:1100px){.year-btn span:not(.year-caret){display:none;}}
-@media(max-width:700px){.client-bar{margin:0 0 1.25rem 42px;}.rv-sec{grid-template-columns:1fr;}.rv-actions{grid-column:1;grid-row:auto;justify-content:flex-start;}}
-/* A closed year is read-only */
-body.year-locked #cf-form-body,body.year-locked #p-items-container,body.year-locked #ai-items-list,body.year-locked #plan-content .plan-grid,body.year-locked #followup-content{pointer-events:none;}
-body.year-locked .lock-hide{display:none !important;}
+button.cf-tag{font-family:'DM Sans',sans-serif;cursor:pointer;}
+.cf-tag-other{background:var(--white);color:var(--text-muted);font-weight:500;}
+button.cf-tag-year:hover{border-color:var(--navy);}
+/* Side by side: last year (left) beside this year */
+.split-ctl{display:flex;flex-shrink:0;align-items:stretch;gap:2px;padding:4px;border:1px solid var(--border);border-radius:12px;background:var(--white);}
+.split-ctl button{border:none;background:none;border-radius:8px;padding:0 11px;font:500 12.5px 'DM Sans',sans-serif;color:var(--text-muted);cursor:pointer;white-space:nowrap;}
+.split-ctl button:hover:not(.active){background:var(--cream);color:var(--text);}
+.split-ctl button.active{background:var(--navy);color:#fff;}
+.prev-use{border:1px solid var(--border);background:var(--white);color:var(--navy);border-radius:7px;padding:2px 8px;font:500 11.5px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap;flex-shrink:0;}
+.prev-use:hover{border-color:var(--navy);background:var(--cream);}
+.prev-rank{font-size:11.5px;font-weight:600;color:var(--text-light);}
+.prev-st{font-size:10.5px;font-weight:500;padding:1px 7px;border-radius:99px;}
+.prev-st.st-critical{background:var(--green-row);color:var(--green);}
+.prev-st.st-optional{background:var(--grey-row);color:var(--text-muted);}
+.prev-st.st-bypass{background:var(--red-row);color:var(--red-s);}
+.split-head{display:none;}
+@media(min-width:1000px){
+  #cf-form-body.split .card{position:relative;padding-left:calc(1.75rem + 268px);background:linear-gradient(to right,var(--cream) 0,var(--cream) calc(.9rem + 256px),var(--border) calc(.9rem + 256px),var(--border) calc(.9rem + 257px),var(--white) calc(.9rem + 257px));}
+  #cf-form-body.split .field-row-2{grid-template-columns:1fr;gap:0;}
+  #cf-form-body.split .split-head{display:flex;position:absolute;top:.7rem;left:0;right:0;pointer-events:none;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-light);}
+  .split-head .split-py{position:absolute;left:1.1rem;width:236px;display:flex;align-items:center;gap:8px;pointer-events:auto;}
+  .split-head .split-py .prev-use{margin-left:auto;text-transform:none;letter-spacing:0;}
+  .split-head .split-cy{position:absolute;left:calc(1.75rem + 268px);}
+  .prev-cell{position:absolute;left:1.1rem;width:236px;margin-top:-1px;display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.45;color:var(--navy);}
+}
+.prev-cell .prev-val{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;font-weight:500;}
+.prev-cell .prev-note{font-size:11px;color:var(--text-light);white-space:nowrap;padding-top:1px;}
+.prev-cell.same .prev-val{color:var(--text-light);font-weight:400;}
+.prev-cell.empty .prev-val{color:var(--text-light);}
+.prev-cell:not(.same) .prev-val{background:#fbf3dc;border-radius:5px;padding:0 5px;margin-left:-5px;}
+@media(max-width:999px){
+  .prev-cell{order:9;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text-muted);margin-top:5px;}
+  .prev-cell.same{display:none;}
+  .prev-cell .prev-val::before{content:'Last year: ';color:var(--text-light);}
+  #cf-form-body.split .field-group{display:flex;flex-direction:column;}
+}
+/* Priorities: last year's rank beside each one */
+.prev-pri{display:flex;align-items:center;gap:6px;padding:0 8px;}
+.prev-pri.new{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--gold);}
+.prev-missing{margin:1rem 0 0;border:1px dashed var(--border);border-radius:12px;padding:.75rem 1rem;background:var(--cream);}
+.prev-missing-head{font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-light);margin-bottom:.4rem;}
+.prev-missing-row{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13.5px;border-top:1px solid var(--border);}
+.prev-missing-row:first-of-type{border-top:none;}
+.prev-missing-row .pm-text{flex:1;min-width:0;}
+/* Action plan: last year's block on the left of each */
+.plan-grid.split{grid-template-columns:1fr 1fr;}
+.plan-grid.split .plan-col{min-height:0;border-bottom:1px solid var(--border);}
+.plan-grid.split .plan-col-body{min-height:110px;max-height:420px;}
+.plan-grid.split .plan-col:nth-last-child(-n+2){border-bottom:none;}
+.plan-grid.split .plan-col-prior{background:var(--cream);}
+.plan-col-prior .plan-col-header span:not(.cf-tag){color:var(--text-muted);}
+.plan-col-prior .cf-tag{margin:0 0 0 auto;}
+.plan-prev-item{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;margin-bottom:6px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,.6);font-size:13px;line-height:1.5;color:var(--text-muted);}
+.plan-prev-item span:first-child{flex:1;min-width:0;}
+.plan-prev-item em{font-style:normal;color:var(--text-light);}
+.pp-here{color:var(--green);font-size:12px;}
+.plan-prev-empty{font-size:13px;color:var(--text-light);padding:6px 4px;}
+/* Tax plan: last year's plan on the left */
+.tax-split.split{display:grid;grid-template-columns:272px minmax(0,1fr);gap:1.25rem;align-items:start;}
+.tax-prior{display:none;}
+.tax-split.split .tax-prior{display:block;position:sticky;top:1rem;}
+.tp-card{background:var(--cream);border:1px solid var(--border);border-radius:14px;padding:1rem 1.1rem;}
+.tp-head{display:flex;align-items:center;gap:8px;margin-bottom:.6rem;}
+.tp-head .btn{margin-left:auto;}
+.tp-year{font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:600;color:var(--navy);}
+.tp-muted{font-size:13px;color:var(--text-muted);}
+.tp-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:.75rem;}
+.tp-stats div,.tp-cf div{display:flex;flex-direction:column;gap:1px;}
+.tp-stats span,.tp-cf span{font-size:10.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--text-light);}
+.tp-stats b{font-size:16px;color:var(--navy);font-weight:600;}
+.tp-stats .tp-save{color:var(--green);}
+.tp-sub{font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-light);margin:.9rem 0 .35rem;padding-top:.75rem;border-top:1px solid var(--border);}
+.tp-row{padding:7px 0;border-top:1px solid rgba(15,37,53,.06);}
+.tp-row:first-child{border-top:none;}
+.tp-name{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:5px;}
+.tp-name b{font-weight:500;color:var(--navy);}
+.tp-name span{color:var(--text-muted);white-space:nowrap;}
+.tp-segs{display:flex;gap:3px;}
+.tp-seg{flex:1;border:1px solid var(--border);background:var(--white);border-radius:7px;padding:3px 0;font:500 11.5px 'DM Sans',sans-serif;color:var(--text-muted);cursor:pointer;}
+.tp-seg:hover:not(.active){border-color:rgba(15,37,53,.3);}
+.tp-seg.active{background:var(--navy);border-color:var(--navy);color:#fff;}
+.tp-amt{margin-top:6px;}
+.tp-amt input{padding:6px 10px 6px 22px;font-size:13px;}
+.tp-btn{margin-top:.6rem;width:100%;}
+.tp-cf{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px;}
+.tp-cf b{font-weight:600;color:var(--navy);}
+.tp-ok{font-size:12px;color:var(--green);margin-top:.5rem;}
+@media(max-width:1250px){.tax-split.split{grid-template-columns:1fr;}.tax-split.split .tax-prior{position:static;}}
+@media(max-width:1100px){.split-ctl button{padding:0 8px;}}
+@media(max-width:700px){.client-bar{margin:0 0 1.25rem 42px;flex-wrap:wrap;}.split-ctl{height:38px;}}
 .beta-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:99px;font-size:9.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#7a5500;background:#fef3cd;border:1px solid rgba(180,130,0,.2);vertical-align:middle;line-height:1.5;}
 @media(max-width:1100px){.flow-step:not(.active) .flow-label,.flow-step:not(.active) .beta-pill{display:none;}.flow-step{padding:6px 7px;}}
 
@@ -575,6 +623,7 @@ body.year-locked .lock-hide{display:none !important;}
     <div class="client-bar" id="client-bar" style="display:none;">
       <div class="year-ctl" id="year-ctl"></div>
       <nav class="flow-stepper" id="flow-stepper" aria-label="Client steps" style="display:none;"></nav>
+      <div class="split-ctl" id="split-ctl" role="group" aria-label="Show last year beside this year" style="display:none;"></div>
     </div>
     <div class="year-note" id="year-note" role="status" style="display:none;"></div>
 
@@ -586,7 +635,7 @@ body.year-locked .lock-hide{display:none !important;}
         <div style="width:32px;height:2px;background:var(--gold);border-radius:2px;margin:.75rem auto 1rem;"></div>
         <div class="home-tabs" role="tablist">
           <button type="button" class="sort-tab active" id="home-tab-new" role="tab" aria-selected="true">New client</button>
-          <button type="button" class="sort-tab" id="home-tab-existing" role="tab" aria-selected="false">Returning client</button>
+          <button type="button" class="sort-tab" id="home-tab-existing" role="tab" aria-selected="false">Existing client</button>
         </div>
         <div class="card" style="text-align:left;padding:2rem;display:none;" id="home-existing">
           <div class="field-group" style="margin-bottom:.75rem;">
@@ -657,17 +706,6 @@ body.year-locked .lock-hide{display:none !important;}
       <div style="display:flex;gap:8px;margin-top:1.75rem;flex-wrap:wrap;" id="cf-nav-buttons"></div>
     </div>
 
-    <!-- WHAT CHANGED? (a later plan year, started from the year before) -->
-    <div id="view-review" style="display:none;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:10px;">
-        <div>
-          <div style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:600;color:var(--navy);letter-spacing:.01em;" id="review-client-title"></div>
-          <div class="rv-head" id="review-progress"></div>
-        </div>
-      </div>
-      <div id="review-root"></div>
-    </div>
-
     <!-- TAX STRATEGIES -->
     <div id="view-tax" style="display:none;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:10px;">
@@ -679,7 +717,7 @@ body.year-locked .lock-hide{display:none !important;}
           <button class="btn btn-sm" id="tax-detail-btn">Detailed results</button>
         </div>
       </div>
-      <div id="tax-root"></div>
+      <div class="tax-split" id="tax-split"><aside class="tax-prior" id="tax-prior" aria-label="Last year's tax plan"></aside><div id="tax-root"></div></div>
     </div>
 
     <!-- TAX STRATEGIES — DETAILED RESULTS -->
@@ -724,7 +762,7 @@ body.year-locked .lock-hide{display:none !important;}
           </div>
           <p style="font-size:12px;color:var(--text-light);margin-bottom:1rem;">Drag to reorder · Click title to edit · × to remove</p>
           <div id="ai-items-list"></div>
-          <button class="lock-hide btn btn-sm" style="margin-top:8px;" id="add-ai-item-btn">+ Add item</button>
+          <button class="btn btn-sm" style="margin-top:8px;" id="add-ai-item-btn">+ Add item</button>
         </div>
       </div>
     </div>
@@ -738,7 +776,7 @@ body.year-locked .lock-hide{display:none !important;}
         </div>
         <div style="display:flex;gap:7px;flex-wrap:wrap;">
           <button class="btn btn-ghost btn-sm" id="back-to-form-btn">← Back to form</button>
-          <button class="lock-hide btn btn-sm" id="sort-btn">↕ Sort by priority</button>
+          <button class="btn btn-sm" id="sort-btn">↕ Sort by priority</button>
           <button class="btn btn-sm" id="skip-to-export-btn">Skip to Save &amp; Share</button>
           <button class="btn btn-gold btn-sm" id="export-btn">Build action plan →</button>
         </div>
@@ -767,7 +805,7 @@ body.year-locked .lock-hide{display:none !important;}
         </div>
       </div>
       <div class="actions-bar">
-        <button class="lock-hide btn" id="add-item-btn">+ Add item</button>
+        <button class="btn" id="add-item-btn">+ Add item</button>
       </div>
     </div>
 
@@ -1210,7 +1248,6 @@ function activeYear(id = currentClientId) {
   return years.includes(y) ? y : defaultYearOf(id);
 }
 const yearInfoOf = (id, y) => (clientYears(id).info || {})[y] || {};
-const yearClosed = (id, y) => yearInfoOf(id, y).status === 'closed';
 // A year's answers as their own object (the first year: form_data without the plan-year keys).
 function stripYearKeys(fd) { const o = {...(fd || {})}; YEAR_KEYS.forEach(k => delete o[k]); return o; }
 function yearAnswers(rec, year) {
@@ -1285,7 +1322,7 @@ async function checkLogin() {
 // ══════════════════════════════════
 //  VIEWS
 // ══════════════════════════════════
-const ALL_VIEWS = ['home','clients','intake','review','tax','taxdetail','analysis','prioritizer','plan','export','followup','access'];
+const ALL_VIEWS = ['home','clients','intake','tax','taxdetail','analysis','prioritizer','plan','export','followup','access'];
 let currentView = '';
 function showView(name) {
   ALL_VIEWS.forEach(v => {
@@ -1314,21 +1351,19 @@ let pClientId = null;          // client whose priorities (pItems) are loaded in
 let flowInfo = {clientId:null, formComplete:false, hasPriorities:false, hasPlan:false};
 let flowInfoSeq = 0;
 
-// A later plan year starts with "What changed?" (its answers were carried from the year before).
-const REVIEW_STAGE = {key:'review', label:'What changed?', views:['review']};
-const flowStagesFor = () => currentClientId && !isFirstYear() ? [REVIEW_STAGE, ...FLOW_STAGES] : FLOW_STAGES;
+const flowStagesFor = () => FLOW_STAGES;
 function renderFlowStepper(opts) {
   const nav = document.getElementById('flow-stepper');
   if (!nav) return;
   const bar = document.getElementById('client-bar');
   if (bar) bar.style.display = currentClientId && CLIENT_VIEWS.includes(currentView) ? '' : 'none';
-  renderYearCtl(); renderYearNote(); applyYearLock();
+  renderYearCtl(); renderYearNote(); renderSplitCtl();
   const stages = flowStagesFor();
   const stage = stages.find(s => s.views.includes(currentView));
   if (!stage || !currentClientId) { nav.style.display = 'none'; return; }
   nav.style.display = '';
-  const info = flowInfo.clientId === currentClientId && flowInfo.year === activeYear() ? flowInfo : {formComplete:false, hasPriorities:false, hasPlan:false, reviewDone:false};
-  const done = {review: info.reviewDone, intake: info.formComplete, tax: false, prioritizer: info.hasPriorities, plan: info.hasPlan, export: false};
+  const info = flowInfo.clientId === currentClientId && flowInfo.year === activeYear() ? flowInfo : {formComplete:false, hasPriorities:false, hasPlan:false};
+  const done = {intake: info.formComplete, tax: false, prioritizer: info.hasPriorities, plan: info.hasPlan, export: false};
   const needsPriorities = k => (k === 'plan' || k === 'export') && !info.hasPriorities;
   nav.innerHTML = stages.map((s, i) => {
     const active = s.key === stage.key;
@@ -1349,17 +1384,16 @@ async function refreshFlowInfo() {
   try {
     const [rec, intake] = await Promise.all([dbGet(TBL_CLIENTS, cid), getIntakeForClient(cid)]);
     if (seq !== flowInfoSeq || cid !== currentClientId) return;
-    renderYearCtl(); renderYearNote(); applyYearLock();   // another window may have started / closed a year
+    renderYearCtl(); renderYearNote(); renderSplitCtl();   // another window may have started a year
     const plan = intake?.form_data?.__plan_data;
-    const y = activeYear(cid), rv = yearInfoOf(cid, y).review;
+    const y = activeYear(cid);
     const next = {
       clientId: cid, year: y,
-      reviewDone: !!(rv && FORM_SECTIONS.every(s => rv[s.id])),
       formComplete: yearFormComplete(rec, activeYear(cid)),
       hasPriorities: !!(intake && ((intake.items && intake.items.length) || (intake.ai_items && intake.ai_items.length))),
       hasPlan: !!(plan && (plan.goals?.length || plan.friction?.length || plan.actions?.length)),
     };
-    const changed = ['clientId','year','reviewDone','formComplete','hasPriorities','hasPlan'].some(k => next[k] !== flowInfo[k]);
+    const changed = ['clientId','year','formComplete','hasPriorities','hasPlan'].some(k => next[k] !== flowInfo[k]);
     flowInfo = next;
     if (changed) renderFlowStepper({noRefresh:true});
   } catch(e) { /* status is cosmetic */ }
@@ -1376,8 +1410,8 @@ async function flushStageSaves() {
     clearTimeout(planSaveTimer);
     await savePlanData();
   }
-  if (currentView === 'review') await flushImp();
-  if (currentView === 'tax' || currentView === 'taxdetail' || currentView === 'review') await flushSave();
+  if (currentView === 'tax') await flushImp();
+  if (currentView === 'tax' || currentView === 'taxdetail') await flushSave();
   if (currentView === 'followup' && followUpIntakeId) { clearTimeout(followUpSaveTimer); await saveFollowUpData(); }
 }
 
@@ -1386,9 +1420,7 @@ async function goToStage(key) {
   const from = currentView;
   await flushStageSaves();
   const prioritiesLoaded = pClientId === currentClientId && pItems.length > 0;
-  if (key === 'review') {
-    await openReview();
-  } else if (key === 'intake') {
+  if (key === 'intake') {
     await openIntakeById(currentClientId, currentClientName, {keepSection:true});
   } else if (key === 'tax') {
     await openTaxStep();
@@ -1445,6 +1477,7 @@ const taxFormFresh = () => taxFormClientId === currentClientId && taxFormRef ===
 let taxStepView = null;   // { view, setView } for the tax page's plan / Form 1040 drafts switch
 function syncTaxViewBtn(v) {
   if (taxStepView) taxStepView.view = v;
+  if (currentView === 'tax') renderTaxPrior();
   document.getElementById('tax-1040-btn').textContent = v === '1040' ? '← Tax plan' : 'Form 1040 drafts';
 }
 async function openTaxStep(view) {
@@ -1452,8 +1485,6 @@ async function openTaxStep(view) {
   if (taxDetailState.clientId !== currentClientId) taxDetailState = {scenario:null, block:'base', clientId:currentClientId};
   // Reuse in-memory data when it is already this client's (it may hold option edits not yet autosaved).
   if (!taxFormFresh()) await loadTaxFormData();
-  // A closed year shows the figures saved when it was closed.
-  if (yearLocked()) return openClosedTaxYear();
   // Record on a new client that its plan is picked by the advisor (saved with the client, so it never flips).
   const t = currentFormData.__tax || {};
   const created = clientCreatedAt.get(String(currentClientId));
@@ -1473,7 +1504,7 @@ async function openTaxStep(view) {
     const mod = await loadTaxModule();
     const v = view === '1040' ? '1040' : 'plan';
     const status = mod.renderTaxStep(root, taxFormData(currentFormData, currentClientId), {
-      save: inputs => { currentFormData.__tax = inputs; autosave(); },
+      save: inputs => { currentFormData.__tax = inputs; autosave(); if (prior && prior.taxLoaded) renderTaxPrior(); },
       editIntake: sectionId => goToIntakeSection(sectionId),
       openDetail: (scenario, block) => openTaxDetail(scenario, block),
       clientName: currentClientName,
@@ -1485,6 +1516,7 @@ async function openTaxStep(view) {
     });
     taxStepView = status ? {view: v, setView: status.setView} : null;
     syncTaxViewBtn(v);
+    renderTaxPrior();
     document.getElementById('tax-detail-btn').style.display = status && status.hasResults ? '' : 'none';
     document.getElementById('tax-1040-btn').style.display = status && status.hasResults ? '' : 'none';
   } catch(e) {
@@ -1495,7 +1527,6 @@ async function openTaxStep(view) {
 }
 async function openTaxDetail(scenario, block) {
   if (!currentClientId) return;
-  if (yearLocked()) return openTaxStep();
   // Normally reached from the tax step (data already loaded, possibly with unsaved option edits).
   if (!taxFormFresh()) { await loadTaxFormData(); taxDetailState = {scenario:null, block:'base', clientId:currentClientId}; }
   if (scenario) taxDetailState.scenario = scenario;
@@ -1517,48 +1548,26 @@ async function openTaxDetail(scenario, block) {
   }
 }
 
-// Every plan year's figures for the tax page's Plan years card (null for a one-year client). Closed years
-// use their saved figures; other open years are calculated once here; the year on screen is passed in live.
+// Every plan year's figures for the tax page's Plan years card (null for a one-year client). Other years are
+// calculated once here; the year on screen is passed in live.
 function yearsSummaryFor(mod) {
   const id = currentClientId, rec = taxRecCache && String(taxRecCache.id) === String(id) ? taxRecCache : null;
   const {years} = clientYears(id);
   if (!rec || years.length < 2) return null;
-  const y0 = activeYear(id), snaps = isObj(rec.form_data && rec.form_data.__snapshots) ? rec.form_data.__snapshots : {};
+  const y0 = activeYear(id);
   const fromSnap = s => !s || !s.income ? {liability: 0, savings: null, names: []}
     : {liability: s.liability, savings: s.plan ? s.plan.savings : null, names: s.plan ? s.plan.names : []};
   const others = {};
   for (const y of years) {
     if (y === y0) continue;
-    try {
-      if (yearClosed(id, y)) others[y] = {closed: true, ...fromSnap(snaps[y])};
-      else others[y] = {closed: false, ...fromSnap(mod.yearSnapshot(taxPageData(yearAnswers(rec, y), id, y), currentClientName, {drafts: false}))};
-    } catch(e) { console.error('plan year summary failed for', y, e); others[y] = {closed: yearClosed(id, y), liability: 0, savings: null, names: []}; }
+    try { others[y] = fromSnap(mod.yearSnapshot(taxPageData(yearAnswers(rec, y), id, y), currentClientName, {drafts: false})); }
+    catch(e) { console.error('plan year summary failed for', y, e); others[y] = {liability: 0, savings: null, names: []}; }
   }
   return f => years.map(y => {
     if (y !== y0) return {year: y, ...others[y]};
-    try { return {year: y, closed: false, ...fromSnap(mod.yearSnapshot(f, currentClientName, {drafts: false}))}; }
-    catch(e) { return {year: y, closed: false, liability: 0, savings: null, names: []}; }
+    try { return {year: y, ...fromSnap(mod.yearSnapshot(f, currentClientName, {drafts: false}))}; }
+    catch(e) { return {year: y, liability: 0, savings: null, names: []}; }
   });
-}
-
-async function openClosedTaxYear() {
-  const id = currentClientId, y = activeYear(id);
-  document.getElementById('tax-client-title').textContent = currentClientName;
-  document.getElementById('tax-detail-btn').style.display = 'none';
-  document.getElementById('tax-1040-btn').style.display = 'none';
-  taxStepView = null;
-  const root = document.getElementById('tax-root');
-  showView('tax');
-  root.innerHTML = '<div class="card" style="text-align:center;color:var(--text-muted);font-size:14px;">Loading…</div>';
-  try {
-    const [mod, rec] = await Promise.all([loadTaxModule(), dbGet(TBL_CLIENTS, id)]);
-    const fd = (rec && rec.form_data) || {}, info = yearInfoOf(id, y);
-    const snap = isObj(fd.__snapshots) ? fd.__snapshots[y] : null;
-    mod.renderYearSnapshot(root, snap || null, {clientName: currentClientName, closedAt: info.closedAt, version: info.version}, {print: printTax1040});
-  } catch(e) {
-    console.error('Closed year failed:', e);
-    root.innerHTML = '<div class="card" style="color:var(--red-s);font-size:14px;">The saved tax figures could not be shown.</div>';
-  }
 }
 
 // Draft Form 1040s (no planning / with the selected strategies): download as a PDF or email to any address.
@@ -1621,51 +1630,27 @@ function planYearsSummaryHTML(email, font, e) {
   let total = 0;
   const rows = exportYearsRows.rows.map(r => {
     if (r.savings !== null && r.savings !== undefined) total += r.savings;
-    return '<tr><td style="'+cell+'color:#1a1a18;">'+r.year+(r.closed ? ' (closed)' : '')+'</td><td style="'+cell+'color:#555;">'+e((r.names || []).join(' + ') || '—')+'</td>'
+    return '<tr><td style="'+cell+'color:#1a1a18;">'+r.year+'</td><td style="'+cell+'color:#555;">'+e((r.names || []).join(' + ') || '—')+'</td>'
       +'<td style="'+cell+'text-align:right;font-weight:600;color:#1a7a3c;">'+(r.savings === null || r.savings === undefined ? '—' : fmtUSD(r.savings))+'</td></tr>';
   }).join('');
   return '<div style="font-size:12px;font-weight:600;color:#0f2535;font-family:'+font+';margin:12px 0 4px;">Plan years</div>'
     +'<table style="width:100%;border-collapse:collapse;"><tbody>'+rows
     +'<tr><td style="'+cell+'font-weight:600;">Total</td><td style="'+cell+'"></td><td style="'+cell+'text-align:right;font-weight:600;color:#1a7a3c;">'+fmtUSD(total)+'</td></tr></tbody></table>';
 }
-// A closed year's summary comes from the figures saved when it was closed.
-let closedSummaryCache = null;   // {key, value}
-function closedYearSummary() {
-  const id = currentClientId, y = activeYear(id), key = id + ':' + y;
-  if (closedSummaryCache && closedSummaryCache.key === key) return closedSummaryCache.value;
-  return null;
-}
 let exportYearsRows = null;   // {key, rows}: every plan year's figures for the summary (clients with 2+ years)
-async function loadClosedYearSummary() {
+async function loadYearsSummary() {
   const id = currentClientId, y = activeYear(id), key = id + ':' + y;
-  closedSummaryCache = {key, value: null};
   exportYearsRows = null;
+  if (clientYears(id).years.length < 2 || !taxModule) return;
   const rec = await dbGet(TBL_CLIENTS, id);
-  if (rec && clientYears(id).years.length > 1 && taxModule) {
-    try {
-      taxRecCache = rec;
-      const fn = yearsSummaryFor(taxModule);
-      if (fn) exportYearsRows = {key, rows: fn(taxPageData(yearAnswers(rec, y), id, y))};
-    } catch(e) { console.error('plan years summary failed:', e); }
-  }
-  if (!yearClosed(id, y)) return;
-  const snap = rec && isObj(rec.form_data && rec.form_data.__snapshots) ? rec.form_data.__snapshots[y] : null;
-  if (!snap || !snap.income) return;
-  if (!snap.plan) {   // nothing was selected: the recommended plan, as the page showed it
-    const rs = snap.recommended || {}, liab = snap.liability;
-    closedSummaryCache.value = {taxYear: snap.taxYear, modelYear: snap.modelYear, liability: liab,
-      plan: rs.names && rs.names.length ? {label: rs.names.join(' + '), savings: rs.savings, pct: rs.savings / Math.max(1, liab), custom: false} : null,
-      strategies: [], best: null, scenarios: [], suggestions: []};
-    return;
-  }
-  const p = snap.plan, liab = p.baseline || snap.liability;
-  closedSummaryCache.value = {taxYear: snap.taxYear, modelYear: snap.modelYear, liability: liab,
-    plan: {label: p.names.join(' + '), savings: p.savings, pct: p.savings / Math.max(1, liab), custom: snap.mode === 'custom'},
-    strategies: p.parts.filter(x => x.savings !== null).map(x => ({group: 'Plan', label: x.label, savings: x.savings, liabilityAfter: null})),
-    best: null, scenarios: [], suggestions: []};
+  if (!rec) return;
+  try {
+    taxRecCache = rec;
+    const fn = yearsSummaryFor(taxModule);
+    if (fn) exportYearsRows = {key, rows: fn(taxPageData(yearAnswers(rec, y), id, y))};
+  } catch(e) { console.error('plan years summary failed:', e); }
 }
 function currentTaxSummary() {
-  if (currentClientId && yearLocked()) return closedYearSummary();
   try { return (taxModule && currentClientId) ? taxModule.taxSummary(taxFormData(currentFormData, currentClientId)) : null; }
   catch(e) { console.error('Tax summary failed:', e); return null; }
 }
@@ -1804,7 +1789,7 @@ async function goToExport() {
   // Save plan edits first (flush debounce)
   clearTimeout(planSaveTimer);
   if (pCurrentId) await savePlanData();
-  try { await loadTaxModule(); await loadClosedYearSummary(); } catch(e) { /* tax summary is optional */ }
+  try { await loadTaxModule(); await loadYearsSummary(); } catch(e) { /* tax summary is optional */ }
   buildPDFPreview();
   const backPlanBtn = document.getElementById('back-to-plan-btn');
   const backPBtn = document.getElementById('back-to-p-btn');
@@ -1821,7 +1806,7 @@ async function savePrioritizerAndGoToExport() {
   const savedPlan = saved?.form_data?.__plan_data;
   if (hasPlanItems(savedPlan)) planData = savedPlan;
   document.getElementById('p-saved-status').textContent = 'Saved ✓';
-  try { await loadTaxModule(); await loadClosedYearSummary(); } catch(e) { /* tax summary is optional */ }
+  try { await loadTaxModule(); await loadYearsSummary(); } catch(e) { /* tax summary is optional */ }
   buildPDFPreview();
   const backPlanBtn = document.getElementById('back-to-plan-btn');
   const backPBtn = document.getElementById('back-to-p-btn');
@@ -1993,10 +1978,9 @@ function wireButtons() {
 }
 
 // ══════════════════════════════════
-//  PLAN YEARS — year control, start / close / reopen, What changed?
+//  PLAN YEARS — year control, starting a year, side by side
 // ══════════════════════════════════
-const CLIENT_VIEWS = ['intake','review','tax','taxdetail','analysis','prioritizer','plan','export','followup'];
-const yearLocked = () => !!(currentClientId && yearClosed(currentClientId, activeYear()));
+const CLIENT_VIEWS = ['intake','tax','taxdetail','analysis','prioritizer','plan','export','followup'];
 const isFirstYear = (id = currentClientId, y = activeYear(id)) => y === clientYears(id).origin;
 const fmtDate = t => t ? new Date(t).toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'}) : '';
 const nextYearFor = id => { const {years} = clientYears(id), n = years[years.length - 1] + 1; return n <= calendarYear() + 1 ? n : null; };
@@ -2085,20 +2069,19 @@ function closeYearModal(ok) {
   if (r) r(ok ? checks : null);
 }
 
-// ── Year control (left of the client steps) and the notice under it ──
+// ── Year control (left of the client steps), the side-by-side switch, and the notice under them ──
 function renderYearCtl() {
   const el = document.getElementById('year-ctl');
   if (!el) return;
   const id = currentClientId;
   if (!id) { el.innerHTML = ''; return; }
-  const {years} = clientYears(id), y = activeYear(id), closed = yearClosed(id, y), prior = !closed && y < calendarYear();
+  const {years} = clientYears(id), y = activeYear(id), prior = y < calendarYear();
   if (el.querySelector('.year-menu.open')) return;   // don't close the menu under the advisor's pointer
-  const items = [...years].reverse().map(yy => `<button type="button" class="year-item${yy === y ? ' current' : ''}" data-year="${yy}"${yy === y ? ' aria-current="true"' : ''}>${yy}${yearClosed(id, yy) ? '<span class="year-chip closed">Closed</span>' : ''}${yy === y ? '<span class="year-check" aria-hidden="true">✓</span>' : ''}</button>`).join('');
+  const items = [...years].reverse().map(yy => `<button type="button" class="year-item${yy === y ? ' current' : ''}" data-year="${yy}"${yy === y ? ' aria-current="true"' : ''}>${yy}${yy === y ? '<span class="year-check" aria-hidden="true">✓</span>' : ''}</button>`).join('');
   const next = nextYearFor(id);
-  const actions = (next ? `<button type="button" class="year-item" data-year-action="start" data-year="${next}">+ Start ${next} plan</button>` : '')
-    + `<button type="button" class="year-item" data-year-action="${closed ? 'reopen' : 'close'}" data-year="${y}">${closed ? 'Reopen' : 'Close'} ${y}…</button>`;
-  el.innerHTML = `<button type="button" class="year-btn${closed ? ' closed' : prior ? ' prior' : ''}" aria-expanded="false" aria-label="Plan year ${y}${closed ? ', closed' : ''}"><b>${y}</b>${closed ? '<span>Closed</span>' : ''}<span class="year-caret" aria-hidden="true">▾</span></button>
-    <div class="year-menu"><div class="year-menu-label">Plan years</div>${items}<hr/>${actions}</div>`;
+  const actions = next ? `<hr/><button type="button" class="year-item" data-year-action="start" data-year="${next}">+ Start ${next} plan</button>` : '';
+  el.innerHTML = `<button type="button" class="year-btn${prior ? ' prior' : ''}" aria-expanded="false" aria-label="Plan year ${y}"><b>${y}</b><span class="year-caret" aria-hidden="true">▾</span></button>
+    <div class="year-menu"><div class="year-menu-label">Plan years</div>${items}${actions}</div>`;
 }
 function closeYearMenu() {
   const m = document.querySelector('#year-ctl .year-menu.open');
@@ -2109,39 +2092,349 @@ function renderYearNote() {
   if (!el) return;
   const id = currentClientId;
   if (!id || !CLIENT_VIEWS.includes(currentView)) { el.style.display = 'none'; return; }
-  const y = activeYear(id), {years} = clientYears(id), info = yearInfoOf(id, y);
-  let text = '', btn = '', cls = '';
-  if (info.status === 'closed') {
-    cls = 'closed';
-    text = `<b>${y} is closed</b> and read-only${info.closedAt ? ` (closed ${esc(fmtDate(info.closedAt))})` : ''}.`;
-    btn = `<button type="button" class="btn btn-xs" data-year-action="reopen" data-year="${y}">Reopen ${y}</button>`;
-  } else if (y < calendarYear()) {
+  const y = activeYear(id), {years} = clientYears(id);
+  let text = '', btn = '';
+  const later = years.filter(x => x > y);
+  if (later.length) {
     text = `<b>Viewing ${y}, a prior plan year.</b> Changes here update the ${y} record.`;
-    const later = years.filter(x => x > y), next = nextYearFor(id);
-    if (later.length) btn = `<button type="button" class="btn btn-xs" data-year="${later[later.length - 1]}">Go to ${later[later.length - 1]}</button>`;
-    else if (next) btn = `<button type="button" class="btn btn-xs btn-gold" data-year-action="start" data-year="${next}">Start ${next} plan</button>`;
+    btn = `<button type="button" class="btn btn-xs" data-year="${later[later.length - 1]}">Go to ${later[later.length - 1]}</button>`;
   }
-  el.className = 'year-note' + (cls ? ' ' + cls : '');
   el.innerHTML = text ? `<span>${text}</span>${btn}` : '';
   el.style.display = text ? '' : 'none';
 }
 
-// ── Read-only closed years: inputs are disabled; saves are refused anyway (saveClientForm, saveIntakeNow) ──
-const LOCK_ROOTS = ['cf-form-body','p-items-container','ai-items-list','plan-content','followup-content','review-root'];
-function applyYearLock() {
-  const locked = yearLocked() && CLIENT_VIEWS.includes(currentView);
-  document.body.classList.toggle('year-locked', locked);
-  LOCK_ROOTS.forEach(rid => {
-    const root = document.getElementById(rid);
-    if (!root) return;
-    root.querySelectorAll(locked ? 'input,textarea,select,[contenteditable="true"]' : '[data-ylock]').forEach(el => {
-      if (locked) { if (el.disabled || el.getAttribute('contenteditable') === 'false') return; el.dataset.ylock = '1'; if ('disabled' in el) el.disabled = true; else el.setAttribute('contenteditable', 'false'); }
-      else { delete el.dataset.ylock; if ('disabled' in el) el.disabled = false; else el.setAttribute('contenteditable', 'true'); }
-    });
-  });
+// ── Side by side: last year beside this year on the form, tax plan, priorities and action plan ──
+const SPLIT_KEY = 'pfo_split_view';
+const SPLIT_VIEWS = ['intake','tax','prioritizer','plan'];
+const splitPref = () => { try { return localStorage.getItem(SPLIT_KEY) !== '0'; } catch(e) { return true; } };
+const priorYearNum = (id = currentClientId) => {
+  if (!id) return null;
+  const y = activeYear(id), {years, info} = clientYears(id);
+  const from = (info && info[y] && +info[y].from) || years.filter(x => x < y).pop();
+  return from && from < y && years.includes(from) ? from : null;
+};
+const splitOn = () => !!(splitPref() && priorYearNum());
+// Last year's answers, priorities / action plan row and tax plan, loaded when first needed.
+let prior = null;   // {key, year, fd, row, rowLoaded, tax, taxLoaded}
+function priorData() {
+  const id = currentClientId, py = priorYearNum(id);
+  if (!py) return null;
+  const key = id + ':' + activeYear(id) + ':' + py;
+  if (!prior || prior.key !== key) {
+    prior = {key, year: py, fd: null};
+  }
+  return prior;
 }
-new MutationObserver(() => { if (document.body.classList.contains('year-locked')) applyYearLock(); })
-  .observe(document.querySelector('main.main'), {childList: true, subtree: true});
+async function loadPrior({row = false, tax = false} = {}) {
+  const p = priorData();
+  if (!p) return null;
+  if (!p.fd) { const rec = await dbGet(TBL_CLIENTS, currentClientId); if (rec && prior === p) p.fd = yearAnswers(rec, p.year); }
+  if (row && !p.rowLoaded) {
+    try { p.row = await getIntakeForClient(currentClientId, p.year); } catch(e) { p.row = null; }
+    p.rowLoaded = true;
+  }
+  if (tax && !p.taxLoaded && p.fd) {
+    try {
+      const mod = await loadTaxModule();
+      p.tax = mod.yearSnapshot(taxPageData(p.fd, currentClientId, p.year), currentClientName, {drafts: false});
+    } catch(e) { console.error('last year\'s tax plan failed:', e); p.tax = null; }
+    p.taxLoaded = true;
+  }
+  return prior === p ? p : null;
+}
+function renderSplitCtl() {
+  const el = document.getElementById('split-ctl');
+  if (!el) return;
+  const py = priorYearNum(), show = !!(py && SPLIT_VIEWS.includes(currentView));
+  el.style.display = show ? '' : 'none';
+  if (!show) { el.innerHTML = ''; return; }
+  const on = splitPref(), y = activeYear();
+  el.innerHTML = `<button type="button" class="${on ? 'active' : ''}" data-split="1" aria-pressed="${on}">${py} | ${y}</button><button type="button" class="${on ? '' : 'active'}" data-split="0" aria-pressed="${!on}">${y} only</button>`;
+}
+document.getElementById('split-ctl').addEventListener('click', async e => {
+  const b = e.target.closest('[data-split]');
+  if (!b || (b.dataset.split === '1') === splitPref()) return;
+  try { localStorage.setItem(SPLIT_KEY, b.dataset.split); } catch(err) {}
+  renderSplitCtl();
+  await redrawForSplit();
+});
+async function redrawForSplit() {
+  const y = window.scrollY;
+  if (currentView === 'intake') renderCFSection();
+  else if (currentView === 'prioritizer') renderPForm();
+  else if (currentView === 'plan') renderPlanView(false);
+  else if (currentView === 'tax') renderTaxPrior();
+  window.scrollTo(0, y);
+}
+// A shown value, as text.
+function priorText(f, v) {
+  if (v === undefined || v === null) return '';
+  if (Array.isArray(v)) return v.map(x => x && typeof x === 'object' ? (x.name || x.label || '') : x).filter(Boolean).join(', ');
+  if (typeof v === 'object') return '';
+  const s = String(v).trim();
+  if (!s) return '';
+  if (f && f.type === 'currency') { const n = parseFloat(s.replace(/[^0-9.-]/g, '')); return isNaN(n) ? s : '$' + n.toLocaleString('en-US'); }
+  return s;
+}
+const sameAnswer = (a, b) => jsonEq(a ?? '', b ?? '') || (typeof a !== 'object' && typeof b !== 'object' && String(a ?? '').trim() === String(b ?? '').trim());
+
+// Intake: each answer's row gets last year's answer on the left, at the same height.
+const YEAR_INCOME = ['w2_income','business_income','st_cap_gains','lt_cap_gains','interest_income','qualified_dividends','nonqualified_dividends','other_income','federal_tax_liability','state_tax_liability'];
+const WHOLE_TYPES = {
+  nwsheet: {key: 'nw_sheet', anchor: () => document.getElementById('nws-wrap'), show: v => {
+    const rows = Array.isArray(v) ? v.filter(nwsRowHasData) : [];
+    if (!rows.length) return '';
+    const t = nwsTotals(rows);
+    return `${rows.length} line${rows.length === 1 ? '' : 's'} · net worth $${Math.round(t.equity).toLocaleString('en-US')}`;
+  }, also: ['net_worth']},
+  multibizblock: {key: 'multi_business_list', anchor: () => document.getElementById('multibiz-wrap'), show: v => Array.isArray(v) ? v.filter(x => x && x.name).map(x => x.name).join(', ') : ''},
+  advisorcheck: {key: 'advisory_relationships', anchor: () => document.getElementById('advisor-check-list'), show: v => Array.isArray(v) ? v.map(x => x && typeof x === 'object' ? x.name : x).filter(Boolean).join(', ') : ''},
+};
+let priorFieldMap = null;   // id -> field definition
+function fieldDefOf(id) {
+  if (!priorFieldMap) {
+    priorFieldMap = new Map();
+    const walk = list => list.forEach(f => { if (f.id) priorFieldMap.set(f.id, f); if (f.follow) walk(f.follow); });
+    FORM_SECTIONS.forEach(s => walk(s.fields));
+  }
+  return priorFieldMap.get(id);
+}
+// Last year's value for this year's field (this year's prior-year income compares with last year's estimate).
+function priorKeyOf(f) { return YEAR_INCOME.includes(f.id) ? 'cy_' + f.id : f.id; }
+function addPriorColumn(fields) {
+  const body = document.getElementById('cf-form-body'), card = body.querySelector('.card');
+  body.classList.remove('split');
+  if (!card || !splitOn()) return;
+  const p = priorData();
+  if (!p) return;
+  if (!p.fd) { loadPrior().then(r => { if (r && currentView === 'intake') redrawForSplit(); }); return; }
+  const P = p.fd, py = p.year, y = activeYear();
+  body.classList.add('split');
+  let diffs = 0;
+  const cell = (group, f, text, same, note) => {
+    if (!group || group.querySelector(':scope > .prev-cell')) return;
+    const id = f.id;
+    const btn = !same ? `<button type="button" class="prev-use" data-prev-use="${esc(id)}" title="Use the ${py} answer">Use</button>` : '';
+    if (!same) diffs++;
+    group.insertAdjacentHTML('afterbegin', `<div class="prev-cell${same ? ' same' : ''}${text ? '' : ' empty'}"><span class="prev-val" title="${esc(text)}">${text ? esc(text) : '—'}</span>${note ? `<span class="prev-note">${esc(note)}</span>` : ''}${btn}</div>`);
+  };
+  const walk = list => list.forEach(f => {
+    if (f.follow) walk(f.follow);
+    const whole = WHOLE_TYPES[f.type];
+    if (whole) {
+      const anchor = whole.anchor();
+      const group = anchor && (anchor.classList.contains('field-group') ? anchor : anchor.closest('.field-group'));
+      if (group && group.style.display !== 'none') cell(group, {id: f.id}, whole.show(P[whole.key]), sameAnswer(P[whole.key], currentFormData[whole.key]) || !whole.show(P[whole.key]));
+      return;
+    }
+    if (SPECIAL_TYPES.includes(f.type)) return;
+    const anchor = document.getElementById('cf-' + f.id) || document.getElementById('rg-' + f.id) || document.querySelector(`[name="cf-${f.id}"]`);
+    const group = anchor && anchor.closest('.field-group');
+    if (!group) return;
+    const pk = priorKeyOf(f), pv = P[pk], text = priorText(f, pv);
+    cell(group, f, text, !text || sameAnswer(pv, currentFormData[f.id]), text && pk !== f.id ? 'est.' : '');
+  });
+  walk(fields);
+  card.insertAdjacentHTML('afterbegin', `<div class="split-head"><span class="split-py">${py}${diffs ? `<button type="button" class="prev-use" data-prev-all>Use all ${diffs}</button>` : ''}</span><span class="split-cy">${y}</span></div>`);
+}
+function usePriorAnswer(id) {
+  const P = prior && prior.fd;
+  if (!P) return;
+  const f = fieldDefOf(id);
+  const whole = f && WHOLE_TYPES[f.type];
+  if (whole) {
+    currentFormData[whole.key] = clone(P[whole.key]);
+    (whole.also || []).forEach(k => setOrDelete(currentFormData, k, clone(P[k])));
+  } else {
+    const v = P[f ? priorKeyOf(f) : id];
+    setOrDelete(currentFormData, id, clone(v));
+    if (P[id + '_notes'] !== undefined && !currentFormData[id + '_notes']) currentFormData[id + '_notes'] = P[id + '_notes'];
+  }
+}
+document.getElementById('cf-form-body').addEventListener('click', e => {
+  const one = e.target.closest('[data-prev-use]'), all = e.target.closest('[data-prev-all]');
+  if (!one && !all) return;
+  if (one) usePriorAnswer(one.dataset.prevUse);
+  else {
+    const ids = [...document.querySelectorAll('#cf-form-body [data-prev-use]')].map(b => b.dataset.prevUse);
+    if (!confirm(`Replace ${ids.length} answer${ids.length === 1 ? '' : 's'} in this section with the ${prior.year} answers?`)) return;
+    ids.forEach(usePriorAnswer);
+  }
+  autosave();
+  redrawForSplit();
+});
+
+// Priorities: last year's rank and priority beside each one; last year's that aren't here can be added.
+const normItem = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const STATUS_LABEL = {critical: 'Critical', optional: 'Optional', bypass: 'Bypass'};
+function priorItemsOf(p) { return p && p.row && Array.isArray(p.row.items) ? p.row.items.filter(x => x && x.text) : []; }
+function priorPriorityCell(item) {
+  const list = priorItemsOf(prior), i = list.findIndex(x => normItem(x.text) === normItem(item.text));
+  if (i < 0) return `<div class="item-cell prev-pri new">New</div>`;
+  const st = list[i].status;
+  return `<div class="item-cell prev-pri"><span class="prev-rank">#${i + 1}</span>${st ? `<span class="prev-st st-${st}">${STATUS_LABEL[st] || st}</span>` : ''}</div>`;
+}
+function priorMissingHTML() {
+  const have = new Set(pItems.map(x => normItem(x.text)));
+  const miss = priorItemsOf(prior).map((x, i) => ({x, i})).filter(({x}) => !have.has(normItem(x.text)));
+  if (!miss.length) return '';
+  return `<div class="prev-missing"><div class="prev-missing-head">In ${prior.year}, not in ${activeYear()}</div>${miss.map(({x, i}) =>
+    `<div class="prev-missing-row"><span class="prev-rank">#${i + 1}</span><span class="pm-text">${esc(x.text)}</span>${x.status ? `<span class="prev-st st-${x.status}">${STATUS_LABEL[x.status] || x.status}</span>` : ''}<button type="button" class="prev-use" data-prev-item="${i}">+ Add</button></div>`).join('')}</div>`;
+}
+function priorItemsReady() {
+  if (!splitOn()) return false;
+  const p = priorData();
+  if (!p) return false;
+  if (!p.rowLoaded) { loadPrior({row: true}).then(r => { if (r && (currentView === 'prioritizer' || currentView === 'plan')) redrawForSplit(); }); return false; }
+  return true;
+}
+document.getElementById('p-items-container').addEventListener('click', e => {
+  const b = e.target.closest('[data-prev-item]');
+  if (!b) return;
+  const src = priorItemsOf(prior)[+b.dataset.prevItem];
+  if (!src) return;
+  pItems.push({...clone(src), id: 'p' + uid()});
+  renderPForm(); autosavePrioritizer();
+});
+
+// Action plan: last year's block beside each of this year's.
+function priorPlanColumn(col) {
+  const pd = prior && prior.row && prior.row.form_data && prior.row.form_data.__plan_data;
+  const items = pd && Array.isArray(pd[col.key]) ? pd[col.key].filter(x => x && x.text) : [];
+  const have = new Set((planData[col.key] || []).map(x => normItem(x.text)));
+  const el = document.createElement('div');
+  el.className = `plan-col plan-col-prior ${col.cls}`;
+  el.innerHTML = `<div class="plan-col-header"><div class="plan-col-icon" style="background:${col.headerBg};opacity:.55;">${col.icon}</div><span>${col.label}</span><span class="cf-tag cf-tag-year">${prior.year}</span></div>
+    <div class="plan-col-body">${items.length ? items.map((x, i) => `<div class="plan-prev-item"><span>${esc(x.text)}${x.owner ? ` <em>· ${esc(x.owner)}</em>` : ''}</span>${have.has(normItem(x.text)) ? '<span class="pp-here" title="Also in this year">✓</span>' : `<button type="button" class="prev-use" data-prev-plan="${col.key}:${i}" title="Add to ${activeYear()}">+</button>`}</div>`).join('') : '<div class="plan-prev-empty">—</div>'}</div>`;
+  return el;
+}
+document.getElementById('plan-content').addEventListener('click', e => {
+  const b = e.target.closest('[data-prev-plan]');
+  if (!b) return;
+  const [key, i] = b.dataset.prevPlan.split(':');
+  const pd = prior && prior.row && prior.row.form_data && prior.row.form_data.__plan_data;
+  const src = pd && Array.isArray(pd[key]) ? pd[key].filter(x => x && x.text)[+i] : null;
+  if (!src) return;
+  planData[key] = [...(planData[key] || []), {...clone(src), id: uid()}];
+  redrawForSplit(); schedulePlanSave();
+});
+
+// Tax plan: last year's plan on the left, and what was implemented (asked, never assumed).
+const money0 = n => '$' + Math.round(+n || 0).toLocaleString('en-US');
+function renderTaxPrior() {
+  const el = document.getElementById('tax-prior'), wrap = document.getElementById('tax-split');
+  if (!el) return;
+  const on = splitOn() && taxStepView && taxStepView.view === 'plan';
+  wrap.classList.toggle('split', !!on);
+  if (!on) { el.innerHTML = ''; return; }
+  const p = priorData();
+  if (!p || !p.taxLoaded) {
+    el.innerHTML = `<div class="tp-card"><div class="tp-year">${p ? p.year : ''} plan</div><div class="tp-muted">Loading…</div></div>`;
+    loadPrior({tax: true}).then(r => { if (r && currentView === 'tax') renderTaxPrior(); });
+    return;
+  }
+  const s = p.tax, y = activeYear(), py = p.year;
+  const plan = s && s.plan, parts = plan ? (plan.parts || []).filter(x => !x.combined) : [];
+  const imp = isObj(yearInfoOf(currentClientId, y).implemented) ? yearInfoOf(currentClientId, y).implemented : {};
+  const t = currentFormData.__tax || {};
+  const seg = (key, st) => [['done','Implemented'],['changed','Different'],['not','Not done']]
+    .map(([v, l]) => `<button type="button" class="tp-seg${st === v ? ' active' : ''}" data-imp="${key}" data-imp-status="${v}" aria-pressed="${st === v}">${l}</button>`).join('');
+  const rows = parts.map(x => {
+    const o = imp[x.key] || {}, st = o.status || '';
+    return `<div class="tp-row"><div class="tp-name"><b>${esc(x.label)}</b>${x.amount !== null && x.amount !== undefined ? `<span>${money0(x.amount)}</span>` : ''}</div>
+      <div class="tp-segs" role="group" aria-label="${esc(x.label)} in ${py}">${seg(x.key, st)}</div>
+      ${st === 'changed' ? `<div class="currency-wrap tp-amt"><input type="text" inputmode="decimal" data-money data-imp-amount="${x.key}" value="${o.amount ? esc(Math.round(+o.amount).toLocaleString('en-US')) : ''}" placeholder="Actual amount" aria-label="Actual ${esc(x.label)} amount"/></div>` : ''}</div>`;
+  }).join('');
+  const cfw = plan && plan.carryforwards ? plan.carryforwards : {};
+  const cfKeys = [['charitable','Charitable'],['capitalLoss','Capital loss'],['nol','NOL'],['credit','Credit']].filter(([k]) => +cfw[k] >= 1);
+  const curCf = isObj(t.carryforwards) ? t.carryforwards : {};
+  const cfSame = cfKeys.every(([k]) => Math.round(+curCf[k] || 0) === Math.round(+cfw[k]));
+  const selSame = plan && jsonEq(normSel(plan.sel), normSel(t.plan));
+  el.innerHTML = `<div class="tp-card">
+    <div class="tp-head"><div class="tp-year">${py} plan</div><button type="button" class="btn btn-xs" data-year="${py}" data-tp-open>Open ${py}</button></div>
+    ${!s || !s.income ? `<div class="tp-muted">No income was entered for ${py}.</div>` : `
+    <div class="tp-stats"><div><span>Tax liability</span><b>${money0(plan ? plan.liability : s.liability)}</b></div>${plan ? `<div><span>Savings</span><b class="tp-save">${money0(plan.savings)}</b></div>` : ''}</div>
+    ${parts.length ? `<div class="tp-sub">Strategies — what was implemented?</div><div class="tp-list">${rows}</div>` : `<div class="tp-muted">No strategies were selected in ${py}.</div>`}
+    ${plan && !selSame ? `<button type="button" class="btn btn-xs tp-btn" data-tp-sel>Use ${py} selections</button>` : ''}
+    ${cfKeys.length ? `<div class="tp-sub">Carryforwards into ${y}</div><div class="tp-cf">${cfKeys.map(([k, l]) => `<div><span>${l}</span><b>${money0(cfw[k])}</b></div>`).join('')}</div>
+      ${cfSame ? '<div class="tp-ok">In this year\'s plan ✓</div>' : `<button type="button" class="btn btn-xs tp-btn" data-tp-cf>Use these carryforwards</button>`}` : ''}`}
+  </div>`;
+}
+const normSel = s => s ? {ded: !!s.ded, db: !!s.db, augusta: !!s.augusta, payroll: !!s.payroll, roth: !!s.roth, adv: [...(s.adv || [])].sort()} : null;
+const impPending = new Map();   // key -> {timer, fn}: typed amounts not saved yet (one per field)
+function queueImp(key, fn, ms) {
+  const old = impPending.get(key); if (old) clearTimeout(old.timer);
+  impPending.set(key, {fn, timer: setTimeout(() => { impPending.delete(key); fn(); }, ms)});
+}
+async function flushImp() {
+  const list = [...impPending.values()]; impPending.clear();
+  for (const x of list) { clearTimeout(x.timer); await x.fn(); }
+}
+let impChain = Promise.resolve();
+function saveImplemented(key, patch) {   // one at a time, so quick clicks can't drop an answer
+  const job = impChain.then(() => saveImplementedNow(key, patch));
+  impChain = job.catch(() => {});
+  return job;
+}
+async function saveImplementedNow(key, patch) {
+  const id = currentClientId, y = activeYear(id), fd = currentFormData, p = prior;
+  if (!id || !p || !p.tax || p.key !== priorData()?.key) return false;
+  let imp = null;
+  const r = await updateClientFormData(id, all => {   // merged into the answers as saved now
+    const info = isObj(all.__yearInfo) ? {...all.__yearInfo} : {};
+    const yi = isObj(info[y]) ? {...info[y]} : {};
+    imp = {...(isObj(yi.implemented) ? yi.implemented : {})};
+    imp[key] = {...(imp[key] || {}), ...patch};
+    if (imp[key].status !== 'changed' || imp[key].amount === null) delete imp[key].amount;
+    yi.implemented = imp;
+    info[y] = yi;
+    return {...all, __yearInfo: info};
+  });
+  if (r !== 'saved' || !imp) return false;
+  if (fd !== currentFormData || String(currentClientId) !== String(id) || activeYear(id) !== y) return false;
+  try {
+    const mod = await loadTaxModule();
+    const parts = (p.tax.plan && p.tax.plan.parts) || [];
+    currentFormData.__tax = mod.applyOutcomes(currentFormData.__tax || {}, parts, imp, p.year, key);
+    autosave();
+    return true;
+  } catch(e) { console.error('applying implemented strategies failed:', e); return false; }
+}
+async function redrawTax() {
+  const y = window.scrollY;
+  await openTaxStep(taxStepView ? taxStepView.view : 'plan');
+  window.scrollTo(0, y);
+}
+document.getElementById('tax-prior').addEventListener('input', e => {
+  const a = e.target.closest('[data-imp-amount]');
+  if (!a) return;
+  const key = a.dataset.impAmount, raw = String(a.value).replace(/[^0-9.-]/g, ''), amount = raw === '' ? null : (parseFloat(raw) || 0);
+  queueImp('amt:' + key, async () => { if (await saveImplemented(key, {status: 'changed', amount})) redrawTax(); }, 800);
+});
+document.getElementById('tax-prior').addEventListener('click', async e => {
+  const b = e.target.closest('[data-imp]');
+  if (b) {
+    await flushImp();
+    const ok = await saveImplemented(b.dataset.imp, {status: b.dataset.impStatus});
+    if (ok) await redrawTax(); else renderTaxPrior();
+    const inp = document.querySelector(`#tax-prior [data-imp-amount="${b.dataset.imp}"]`);
+    if (inp) inp.focus();
+    return;
+  }
+  const plan = prior && prior.tax && prior.tax.plan;
+  if (e.target.closest('[data-tp-sel]') && plan) {
+    const t = {...(currentFormData.__tax || {})};
+    t.plan = clone(plan.sel); t.selectMode = true;
+    if (plan.dbYears > 1) t.dbYears = plan.dbYears; else delete t.dbYears;
+    currentFormData.__tax = t; autosave(); await redrawTax();
+    return;
+  }
+  if (e.target.closest('[data-tp-cf]') && plan) {
+    const cf = {from: prior.year};
+    ['charitable','capitalLoss','nol','credit'].forEach(k => { if (Math.round(+plan.carryforwards[k] || 0)) cf[k] = Math.round(+plan.carryforwards[k]); });
+    currentFormData.__tax = {...(currentFormData.__tax || {}), carryforwards: cf}; autosave(); await redrawTax();
+  }
+});
 
 // ── Switching years ──
 // In-memory page state that belongs to one plan year (reloaded after a switch).
@@ -2151,6 +2444,7 @@ function resetYearState() {
   taxDetailState = {scenario:null, block:'base', clientId:null}; taxFormClientId = null;
   followUpIntakeId = null; followUpData = {};
   flowInfo = {clientId:null, formComplete:false, hasPriorities:false, hasPlan:false};
+  prior = null;
 }
 const stageOfView = v => v === 'followup' ? 'followup' : (flowStagesFor().find(s => s.views.includes(v)) || {key:'intake'}).key;
 async function switchYear(y) {
@@ -2171,20 +2465,19 @@ async function openYearStage(key) {
   const y = activeYear(id);
   if (key === 'followup') return openFollowUpById(id, name);
   if (key === 'tax') { await loadTaxFormData(); return openTaxStep(); }
-  if (key === 'review') return isFirstYear(id, y) ? openIntakeById(id, name, {keepSection:true}) : openReview(id, name);
   if (key === 'intake') return openIntakeById(id, name, {keepSection:true});
   const row = await getIntakeForClient(id, y);
   const hasItems = !!(row && ((row.items && row.items.length) || (row.ai_items && row.ai_items.length)));
   if (!hasItems) {
-    if (key === 'prioritizer' && yearFormComplete(rec, y) && !yearClosed(id, y)) return openPrioritiesById(id);
-    return isFirstYear(id, y) || yearFormComplete(rec, y) ? openIntakeById(id, name, {keepSection:true}) : openReview(id, name);
+    if (key === 'prioritizer' && yearFormComplete(rec, y)) return openPrioritiesById(id);
+    return openIntakeById(id, name, {keepSection:true});
   }
   if (key === 'prioritizer') return openPrioritiesById(id);
   if (key === 'plan') return openPlanById(id, name);
   return openExportById(id, name);
 }
 
-// ── Start the next year ──
+// ── Start the next year: every answer, the priorities, the action plan and the tax plan's ongoing strategies ──
 async function confirmStartYear(id, year, name) {
   closeYearMenu();
   const rec = await dbGet(TBL_CLIENTS, id);
@@ -2193,24 +2486,25 @@ async function confirmStartYear(id, year, name) {
   if (years.includes(year)) { await openClientYear(id, name || rec.client_name, year); return; }
   const from = years[years.length - 1];
   if (year !== from + 1) return;
-  const row = await getIntakeForClient(id, from);
-  const n = (row && row.items && row.items.length) || 0, hasPlan = hasPlanItems(row && row.form_data && row.form_data.__plan_data);
-  const box = (nm, label) => `<label style="display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--text);cursor:pointer;"><input type="checkbox" name="${nm}" checked style="width:auto;accent-color:var(--navy);"/> ${label}</label>`;
   const res = await yearModal({
     title: `Start the ${year} plan`,
-    body: `<p>${esc(name || rec.client_name || 'This client')}'s ${year} plan starts from ${from}. You'll confirm what changed, section by section.</p>`
-      + (n ? box('items', `Carry forward the ${n} priorities`) : '') + (hasPlan ? box('plan', 'Carry forward the action plan') : ''),
+    body: `<p>${esc(name || rec.client_name || 'This client')}'s ${year} plan starts as a copy of ${from}: the form, priorities, action plan and ongoing tax strategies. You'll see ${from} beside ${year} to update what changed.</p>`,
     ok: `Start ${year} plan`,
   });
   if (!res) return;
-  await startPlanYear(id, year, {items: !!res.items, plan: !!res.plan, name: name || rec.client_name || ''});
+  await startPlanYear(id, year, {name: name || rec.client_name || ''});
 }
-async function startPlanYear(id, year, {items, plan, name}) {
+async function startPlanYear(id, year, {name}) {
   if (String(currentClientId) === String(id)) await flushStageSaves();
   let mod;
   try { mod = await loadTaxModule(); } catch(e) { toast('Could not start the new year (the page did not finish loading). Reload and try again.'); return; }
   const rec0 = await dbGet(TBL_CLIENTS, id);
   if (!rec0) { toast('Could not load client.'); return; }
+  // Last year's tax plan as its page shows it (the selection carried into the new year).
+  const {years: ys0} = yearsFromRecord(rec0), from0 = ys0[ys0.length - 1];
+  let plan0 = null;
+  try { const s = mod.yearSnapshot(taxPageData(yearAnswers(rec0, from0), id, from0), name, {drafts: false}); plan0 = s && s.plan; }
+  catch(e) { console.error('last year\'s tax plan failed:', e); }
   let from = null;
   const r = await updateClientFormData(id, fd => {
     const recLike = {...rec0, form_data: fd};
@@ -2218,19 +2512,19 @@ async function startPlanYear(id, year, {items, plan, name}) {
     if (years.includes(year)) return null;              // already started (e.g. in another window)
     from = years[years.length - 1];
     if (year !== from + 1) return null;
-    const {answers, notes} = mod.rollForward(yearAnswers(recLike, from), {fromYear: from, toYear: year});
+    const {answers, notes} = mod.rollForward(yearAnswers(recLike, from), {fromYear: from, toYear: year, plan: from === from0 ? plan0 : null});
     const info = isObj(fd.__yearInfo) ? {...fd.__yearInfo} : {};
     info.origin = origin;
-    info[year] = {status: 'open', startedAt: Date.now(), startedBy: staffName || '', from, rolled: notes};
+    info[year] = {startedAt: Date.now(), startedBy: staffName || '', from, rolled: notes};
     return {...fd, __years: {...(isObj(fd.__years) ? fd.__years : {}), [year]: answers}, __yearInfo: info};
   }, fd => isObj(fd.__years) && isObj(fd.__years[year]) && isObj(fd.__yearInfo) && isObj(fd.__yearInfo[year]));
   if (r === false) return;
   // Priorities and the action plan, carried into the new year's own row.
-  if (r === 'saved' && from && (items || plan)) {
+  if (r === 'saved' && from) {
     try {
       const [src, existing] = await Promise.all([getIntakeForClient(id, from), getIntakeForClient(id, year)]);
       if (src && !existing) {
-        const c = mod.carryPriorities(src, {items, plan, uid});
+        const c = mod.carryPriorities(src, {uid});
         const rec = await dbGet(TBL_CLIENTS, id);
         const fd = stripYearKeys(yearAnswers(rec, year)); PLAN_KEYS_OWNED_ELSEWHERE.forEach(k => delete fd[k]);
         fd.__year = year;
@@ -2239,8 +2533,9 @@ async function startPlanYear(id, year, {items, plan, name}) {
       }
     } catch(e) { console.error('carry priorities failed:', e); toast('The ' + year + ' plan started, but the priorities could not be carried forward.'); }
   }
-  if (r === 'saved') toast(year + ' plan started from ' + from + '.');
-  await openClientYear(id, name, year, 'review');
+  if (r === 'saved') { toast(year + ' plan started from ' + from + '.'); try { localStorage.setItem(SPLIT_KEY, '1'); } catch(e) {} }
+  cfSection = 0;
+  await openClientYear(id, name, year, 'intake');
 }
 // Open a client on a plan year (from the list, home page or year menu).
 async function openClientYear(id, name, year, stage) {
@@ -2249,55 +2544,8 @@ async function openClientYear(id, name, year, stage) {
   currentClientId = id; currentClientName = name || '';
   yearChoice.set(String(id), year);
   resetYearState();
-  await openYearStage(stage || (isFirstYear(id, year) ? 'intake' : 'review'));
+  await openYearStage(stage || 'intake');
   window.scrollTo(0, 0);
-}
-
-// ── Close / reopen a year ──
-async function confirmCloseYear(id, y) {
-  closeYearMenu();
-  const res = await yearModal({
-    title: `Close ${y}?`,
-    body: `<p>The ${y} record becomes read-only, and its tax figures are saved as they are today. You can reopen it later.</p>`,
-    ok: `Close ${y}`,
-  });
-  if (!res) return;
-  await flushStageSaves();
-  const rec = await dbGet(TBL_CLIENTS, id);
-  if (!rec) { toast('Could not load client.'); return; }
-  let snap = null;
-  try {
-    const mod = await loadTaxModule();
-    snap = mod.yearSnapshot(taxPageData(yearAnswers(rec, y), id, y), rec.client_name || currentClientName);
-  } catch(e) { console.error('year snapshot failed:', e); toast(`Could not save the ${y} tax figures, so ${y} was not closed.`); return; }
-  const origin = clientYears(id).origin;
-  const seqKey = id + ':' + y + ':status', seq = (yearInfoSeq.get(seqKey) || 0) + 1, closeAt = Date.now();
-  yearInfoSeq.set(seqKey, seq);
-  const r = await updateClientFormData(id, fd => {
-    const info = isObj(fd.__yearInfo) ? {...fd.__yearInfo} : {};
-    if (!info.origin) info.origin = origin;
-    info[y] = {...(isObj(info[y]) ? info[y] : {}), status: 'closed', closedAt: closeAt, updatedAt: closeAt, closedBy: staffName || '', version: APP_VERSION};
-    return {...fd, __yearInfo: info, __snapshots: {...(isObj(fd.__snapshots) ? fd.__snapshots : {}), [y]: snap}};
-  }, fd => yearInfoSeq.get(seqKey) !== seq
-    || (isObj(fd.__yearInfo) && isObj(fd.__yearInfo[y]) && +fd.__yearInfo[y].updatedAt > closeAt)   // reopened (or changed) elsewhere since
-    || (isObj(fd.__yearInfo) && isObj(fd.__yearInfo[y]) && fd.__yearInfo[y].status === 'closed' && isObj(fd.__snapshots) && !!fd.__snapshots[y]));
-  if (r !== 'saved') return;
-  toast(`${y} closed.`);
-  if (String(currentClientId) === String(id)) { resetYearState(); await openYearStage(stageOfView(currentView)); }
-}
-async function confirmReopenYear(id, y) {
-  closeYearMenu();
-  const info = yearInfoOf(id, y);
-  const res = await yearModal({
-    title: `Reopen ${y}?`,
-    body: `<p>${y} becomes editable again, and its tax figures are recalculated with today's calculator instead of the figures saved${info.closedAt ? ' on ' + esc(fmtDate(info.closedAt)) : ''}.</p>`,
-    ok: `Reopen ${y}`,
-  });
-  if (!res) return;
-  yearInfoSeq.set(id + ':' + y + ':status', (yearInfoSeq.get(id + ':' + y + ':status') || 0) + 1);   // supersedes a pending close check
-  if (!(await saveYearInfo(id, y, {status: 'open', reopenedAt: Date.now(), reopenedBy: staffName || ''}))) return;
-  toast(`${y} reopened.`);
-  if (String(currentClientId) === String(id)) { resetYearState(); await openYearStage(stageOfView(currentView)); }
 }
 
 // One handler for the year control, the notice, and buttons elsewhere (data-year / data-year-action).
@@ -2308,12 +2556,10 @@ document.addEventListener('click', e => {
     m.classList.toggle('open', open); btn.setAttribute('aria-expanded', String(open));
     return;
   }
-  const t = e.target.closest('#year-ctl [data-year], #year-note [data-year]');
+  const t = e.target.closest('#year-ctl [data-year], #year-note [data-year], #tax-prior [data-tp-open]');
   if (t) {
-    const y = +t.dataset.year, act = t.dataset.yearAction, id = currentClientId;
-    if (act === 'start') confirmStartYear(id, y, currentClientName);
-    else if (act === 'close') confirmCloseYear(id, y);
-    else if (act === 'reopen') confirmReopenYear(id, y);
+    const y = +t.dataset.year, id = currentClientId;
+    if (t.dataset.yearAction === 'start') confirmStartYear(id, y, currentClientName);
     else switchYear(y);
     return;
   }
@@ -2325,276 +2571,6 @@ document.addEventListener('keydown', e => {
   else closeYearMenu();
 });
 
-// ── What changed? (a later year, started from the year before) ──
-let reviewPrev = null;   // {year, fd}: the year this one started from
-let reviewPlan = null;   // that year's plan: {names, parts, carryforwards} (saved figures if it's closed), or null
-function prevYearOf(rec, y) {
-  const {years, info} = yearsFromRecord(rec);
-  const from = (info[y] && +info[y].from) || years.filter(x => x < y).pop();
-  return from && years.includes(from) ? {year: from, fd: yearAnswers(rec, from)} : null;
-}
-async function openReview(id = currentClientId, name = currentClientName) {
-  const rec = await dbGet(TBL_CLIENTS, id);
-  if (!rec) { toast('Could not load client.'); return; }
-  currentClientId = id; currentClientName = name || rec.client_name || '';
-  currentFormData = formFor(rec);
-  reviewPrev = prevYearOf(rec, activeYear(id));
-  reviewPlan = null;
-  if (reviewPrev) {
-    const snaps = isObj(rec.form_data && rec.form_data.__snapshots) ? rec.form_data.__snapshots : {};
-    try {
-      if (yearClosed(id, reviewPrev.year) && snaps[reviewPrev.year]) reviewPlan = snaps[reviewPrev.year].plan || null;
-      else {
-        const mod = await loadTaxModule();
-        reviewPlan = mod.yearSnapshot(taxPageData(reviewPrev.fd, id, reviewPrev.year), currentClientName, {drafts: false}).plan || null;
-      }
-    } catch(e) { console.error('last year\'s plan could not be read:', e); }
-  }
-  document.getElementById('review-client-title').textContent = currentClientName;
-  showView('review');
-  renderReview();
-}
-const REVIEW_SKIP_TYPES = ['nwviewtoggle','nwalloc','nwdebt','coverageanalysis','bizlargestheader','copyprior','sectionheader','calc','taxslider'];
-// The answers a section's summary leads with (the rest follow in form order).
-const REVIEW_LEAD = {
-  personal: ['filing_status','state','age','spouse_age','children_ages','employment'],
-  networth: ['nw_sheet','net_worth','nw_tax_deferred'],
-  business: ['business_name','business_entity','biz_net_profit','business_employees','biz_w2_wages'],
-};
-const REVIEW_HIDE = ['fname','lname','email','phone','spouse_email','spouse_phone','advisor_name','advisor_email'];
-function reviewFacts(sec, fd) {
-  const out = [];
-  const flat = [];
-  (function walk(list) { list.forEach(f => { flat.push(f); if (f.follow) walk(f.follow.filter(ff => fd[ff.id] !== undefined)); }); })(answeredFields(sec.fields, fd));
-  const lead = REVIEW_LEAD[sec.id] || [];
-  const ok = f => !REVIEW_SKIP_TYPES.includes(f.type) && !String(f.id).startsWith('cy_') && !REVIEW_HIDE.includes(f.id) && fd[f.id] !== '' && fd[f.id] !== undefined;
-  const vis = [...lead.map(k => flat.find(f => f.id === k)).filter(Boolean), ...flat.filter(f => !lead.includes(f.id))].filter(ok)
-    .filter((f, i, a) => a.findIndex(x => x.id === f.id) === i);
-  for (const f of vis) {
-    if (out.length >= 4) break;
-    let v = fd[f.id];
-    if (f.type === 'nwsheet') { const n = Array.isArray(v) ? v.filter(nwsRowHasData).length : 0; if (n) out.push(`Financial statement: ${n} lines`); continue; }
-    if (f.type === 'multibizblock') { if (Array.isArray(v) && v.length) out.push(`Businesses: ${v.length}`); continue; }
-    if (f.type === 'advisorcheck') { const n = Array.isArray(v) ? v.map(x => x && typeof x === 'object' ? x.name : x).filter(Boolean) : []; if (n.length) out.push(`Advisors: ${n.join(', ')}`); continue; }
-    if (Array.isArray(v)) v = v.join(', ');
-    v = String(v ?? '').trim();
-    if (!v) continue;
-    if (f.type === 'currency') v = '$' + v;
-    if (v.length > 42) v = v.slice(0, 40) + '…';
-    out.push(`${fieldLabel(f).replace(/\?$/, '')}: ${v}`);
-  }
-  return out;
-}
-function renderReview() {
-  const root = document.getElementById('review-root');
-  const id = currentClientId, y = activeYear(id), info = yearInfoOf(id, y), fd = currentFormData;
-  const from = reviewPrev ? reviewPrev.year : y - 1;
-  const st = (info.review && typeof info.review === 'object') ? info.review : {};
-  const rolled = info.rolled || {};
-  const done = FORM_SECTIONS.filter(s => st[s.id]).length;
-  document.getElementById('review-progress').innerHTML = `What changed since ${from}? <span class="rv-count">${done} of ${FORM_SECTIONS.length} reviewed</span>`;
-  const sections = FORM_SECTIONS.map(sec => {
-    const s = st[sec.id];
-    let facts = reviewFacts(sec, fd);
-    if (sec.id === 'income') {
-      const tot = ['w2_income','business_income','st_cap_gains','lt_cap_gains','interest_income','qualified_dividends','nonqualified_dividends','other_income']
-        .reduce((t, k) => t + (parseFloat(String(fd[k] || '').replace(/[^0-9.-]/g, '')) || 0), 0);
-      facts = [tot ? `${from} income: $${Math.round(tot).toLocaleString('en-US')}${rolled.incomeCarried ? ' (estimate, confirm actuals)' : ''}` : `${from} income: not entered`];
-    }
-    if (sec.id === 'personal' && rolled.ages && rolled.ages.length) facts.push('Ages updated for ' + y);
-    const chip = s === 'same' ? '<span class="rv-state same">No changes</span>' : s === 'updated' ? '<span class="rv-state updated">Updated</span>' : '';
-    return `<div class="rv-sec"><div class="rv-title">${esc(sec.title)} ${chip}</div>
-      <div class="rv-facts">${facts.length ? facts.map(x => `<span>${esc(x)}</span>`).join(' ') : '<span>No answers yet</span>'}</div>
-      <div class="rv-actions lock-hide">${s !== 'same' ? `<button type="button" class="btn btn-xs" data-rv-same="${sec.id}">No changes</button>` : ''}<button type="button" class="btn btn-xs" data-rv-edit="${sec.id}">${s === 'updated' ? 'Edit' : 'Update'}</button></div></div>`;
-  }).join('');
-  // Tax plan settings carried from last year: line items can be removed here.
-  const t = fd.__tax || {};
-  const carried = (Array.isArray(t.deductions) ? t.deductions : []).map((d, i) => ({d, i})).filter(x => x.d && x.d.carried);
-  const settings = [];
-  if (t.incomeBuffer !== undefined) settings.push(`Income buffer ${Math.round((+t.incomeBuffer || 0) * 100)}%`);
-  if (+t.planningFee) settings.push(`Planning fee $${Math.round(+t.planningFee).toLocaleString('en-US')}`);
-  const taxCard = (carried.length || settings.length) ? `<div class="card"><div class="card-title">Carried into the ${y} tax plan</div>
-      ${settings.length ? `<div class="rv-facts">${settings.map(x => `<span>${esc(x)}</span>`).join(' ')}</div>` : ''}
-      ${carried.length ? `<div class="rv-items">${carried.map(({d, i}) => `<div class="rv-item"><span>${esc(d.label || 'Line item')}</span><span class="rv-amt">$${Math.round(+d.amount || 0).toLocaleString('en-US')}</span><button type="button" class="btn btn-xs btn-ghost lock-hide" data-rv-drop="${i}">Remove</button></div>`).join('')}</div>` : ''}
-    </div>` : '';
-  root.innerHTML = `${implementedCardHTML(y, from, info, fd)}<div class="card">${sections}</div>${taxCard}
-    <div class="rv-foot lock-hide">
-      <button type="button" class="btn btn-gold" data-rv-done style="margin-left:auto;">Continue to priorities →</button>
-    </div>`;
-}
-// What was implemented last year (asked, never assumed) and the carryforwards from last year's return.
-const CF_FIELDS = [['charitable','Charitable'],['capitalLoss','Capital loss'],['nol','Net operating loss'],['credit','Business credit']];
-const money0 = n => '$' + Math.round(+n || 0).toLocaleString('en-US');
-function implementedCardHTML(y, from, info, fd) {
-  if (!reviewPrev) return '';
-  const imp = isObj(info.implemented) ? info.implemented : {};
-  const parts = ((reviewPlan && reviewPlan.parts) || []).filter(p => !p.combined);
-  const seg = (key, st) => [['done','Implemented'],['changed','Different amount'],['not','Not implemented']]
-    .map(([v, l]) => `<button type="button" class="sort-tab${st === v ? ' active' : ''}" data-imp="${key}" data-imp-status="${v}" aria-pressed="${st === v}">${l}</button>`).join('');
-  const rows = parts.map(p => {
-    const o = imp[p.key] || {}, st = o.status || '';
-    return `<div class="imp-row"><div class="imp-name"><b>${esc(p.label)}</b>${p.amount !== null && p.amount !== undefined ? `<span>Planned ${money0(p.amount)}</span>` : ''}</div>
-      <div class="imp-seg year-seg lock-hide">${seg(p.key, st)}</div>
-      ${st === 'changed' ? `<div class="imp-amt currency-wrap"><input type="text" inputmode="decimal" data-money data-imp-amount="${p.key}" value="${o.amount ? esc(Math.round(+o.amount).toLocaleString('en-US')) : ''}" placeholder="Actual amount" aria-label="Actual ${esc(p.label)} amount"/></div>` : ''}
-      ${st && yearLocked() ? `<span class="rv-state ${st === 'not' ? '' : 'same'}">${st === 'done' ? 'Implemented' : st === 'changed' ? 'Different amount' : 'Not implemented'}</span>` : ''}</div>`;
-  }).join('');
-  const cf = isObj((fd.__tax || {}).carryforwards) ? fd.__tax.carryforwards : {};
-  const planned = (reviewPlan && reviewPlan.carryforwards) || {};
-  const allDone = parts.length && parts.every(p => (imp[p.key] || {}).status === 'done');
-  const cfInputs = CF_FIELDS.map(([k, l]) => `<label class="imp-cf"><span>${l}</span><span class="currency-wrap"><input type="text" inputmode="decimal" data-money data-cf="${k}" value="${+cf[k] ? esc(Math.round(+cf[k]).toLocaleString('en-US')) : ''}" placeholder="0"/></span>
-      ${allDone && +planned[k] >= 1 ? `<small>${from} plan: ${money0(planned[k])}</small>` : ''}</label>`).join('');
-  const usePlan = allDone && CF_FIELDS.some(([k]) => +planned[k] >= 1) && !CF_FIELDS.some(([k]) => +cf[k]) ? `<button type="button" class="btn btn-xs lock-hide" data-cf-use>Use the ${from} plan's figures</button>` : '';
-  return `<div class="card"><div class="card-title">${from} strategies: what was implemented?</div>
-    ${parts.length ? `<div class="imp-list">${rows}</div>` : `<div class="rv-facts" style="margin-bottom:.5rem;"><span>No strategies were selected in ${from}.</span></div>`}
-    <div class="imp-cf-head">Carryforwards into ${y} <span>from the ${from} return</span>${usePlan}</div>
-    <div class="imp-cf-grid">${cfInputs}</div></div>`;
-}
-const impPending = new Map();   // key -> {timer, fn}: typed amounts / carryforwards not saved yet (one per field)
-function queueImp(key, fn, ms) {
-  const old = impPending.get(key); if (old) clearTimeout(old.timer);
-  impPending.set(key, {fn, timer: setTimeout(() => { impPending.delete(key); fn(); }, ms)});
-}
-async function flushImp() {
-  const list = [...impPending.values()]; impPending.clear();
-  for (const x of list) { clearTimeout(x.timer); await x.fn(); }
-}
-function saveCarryforwards() {
-  const y = activeYear(), from = reviewPrev ? reviewPrev.year : y - 1, cf = {from};
-  document.querySelectorAll('#review-root [data-cf]').forEach(el => { cf[el.dataset.cf] = parseFloat(String(el.value).replace(/[^0-9.-]/g, '')) || 0; });
-  currentFormData.__tax = {...(currentFormData.__tax || {}), carryforwards: cf};
-  autosave();
-}
-let impChain = Promise.resolve();
-function saveImplemented(key, patch) {   // one at a time, so quick clicks can't drop an answer
-  const job = impChain.then(() => saveImplementedNow(key, patch));
-  impChain = job.catch(() => {});
-  return job;
-}
-async function saveImplementedNow(key, patch) {
-  const id = currentClientId, y = activeYear(id), fd = currentFormData, prev = reviewPrev, plan = reviewPlan;
-  if (!id || yearLocked() || !prev || currentView !== 'review') return;
-  // Merge this row's answer into the answers as saved now (not this window's copy).
-  let imp = null;
-  const r = await updateClientFormData(id, all => {
-    const info = isObj(all.__yearInfo) ? {...all.__yearInfo} : {};
-    const yi = isObj(info[y]) ? {...info[y]} : {};
-    if (yi.status === 'closed') return null;
-    imp = {...(isObj(yi.implemented) ? yi.implemented : {})};
-    imp[key] = {...(imp[key] || {}), ...patch};
-    if (imp[key].status !== 'changed' || imp[key].amount === null) delete imp[key].amount;
-    yi.implemented = imp;
-    info[y] = yi;
-    return {...all, __yearInfo: info};
-  });
-  if (r !== 'saved' || !imp) return;
-  // Still on the same client and year? Then apply what this answer means for this year.
-  if (fd !== currentFormData || String(currentClientId) !== String(id) || activeYear(id) !== y) return;
-  try {
-    const mod = await loadTaxModule();
-    currentFormData.__tax = mod.applyOutcomes(currentFormData.__tax || {}, (plan && plan.parts) || [], imp, prev.year, key);
-    autosave();
-  } catch(e) { console.error('applying implemented strategies failed:', e); }
-}
-document.getElementById('review-root').addEventListener('input', e => {
-  if (yearLocked()) return;
-  const a = e.target.closest('[data-imp-amount]');
-  if (a) { const key = a.dataset.impAmount, raw = String(a.value).replace(/[^0-9.-]/g, ''), amount = raw === '' ? null : (parseFloat(raw) || 0); queueImp('amt:' + key, () => saveImplemented(key, {status: 'changed', amount}), 700); return; }
-  if (e.target.closest('[data-cf]')) queueImp('cf', saveCarryforwards, 500);
-});
-document.getElementById('review-root').addEventListener('click', async e => {
-  const b = e.target.closest('[data-imp]');
-  if (b && !yearLocked()) {
-    await flushImp();   // a typed amount or carryforward first, before the card redraws
-    await saveImplemented(b.dataset.imp, {status: b.dataset.impStatus});
-    renderReview();
-    const inp = document.querySelector(`#review-root [data-imp-amount="${b.dataset.imp}"]`);
-    if (inp) inp.focus();
-    return;
-  }
-  if (e.target.closest('[data-cf-use]') && !yearLocked()) {
-    await flushImp();
-    const planned = (reviewPlan && reviewPlan.carryforwards) || {};
-    currentFormData.__tax = {...(currentFormData.__tax || {}), carryforwards: {from: reviewPrev.year, ...Object.fromEntries(CF_FIELDS.map(([k]) => [k, Math.round(+planned[k] || 0)]))}};
-    autosave(); renderReview();
-  }
-});
-document.getElementById('review-root').addEventListener('click', async e => {
-  const id = currentClientId, y = activeYear(id);
-  if (!id || yearLocked()) return;
-  if (e.target.closest('[data-rv-same],[data-rv-edit],[data-rv-drop],[data-rv-done]')) await flushImp();
-  const info = yearInfoOf(id, y), st = {...((info.review && typeof info.review === 'object') ? info.review : {})};
-  const same = e.target.closest('[data-rv-same]'), edit = e.target.closest('[data-rv-edit]');
-  if (same || edit || e.target.closest('[data-rv-allsame]')) {
-    if (same) st[same.dataset.rvSame] = 'same';
-    else if (edit) st[edit.dataset.rvEdit] = 'updated';
-    else FORM_SECTIONS.forEach(s => { if (!st[s.id]) st[s.id] = 'same'; });
-    if (!(await saveYearInfo(id, y, {review: st}))) return;
-    if (edit) { await goToIntakeSection(edit.dataset.rvEdit); return; }
-    renderReview(); renderFlowStepper();
-    return;
-  }
-  const drop = e.target.closest('[data-rv-drop]');
-  if (drop) {
-    const t = {...(currentFormData.__tax || {})}, list = [...(t.deductions || [])];
-    const it = list[+drop.dataset.rvDrop];
-    if (!it || !confirm(`Remove “${it.label || 'this line item'}” from the ${y} tax plan?`)) return;
-    list.splice(+drop.dataset.rvDrop, 1);
-    currentFormData.__tax = {...t, deductions: list};
-    autosave(); renderReview();
-    return;
-  }
-  if (e.target.closest('[data-rv-done]')) {
-    if (reviewBusy) return;
-    reviewBusy = true;
-    try { await finishReview(id, y, st); } finally { reviewBusy = false; }
-  }
-});
-let reviewBusy = false;
-async function finishReview(id, y, st) {
-  {
-    await flushSave();
-    FORM_SECTIONS.forEach(s => { if (!st[s.id]) st[s.id] = 'same'; });
-    if (!(await saveYearInfo(id, y, {review: st, formComplete: true}))) return;
-    await goToStage('prioritizer');
-  }
-}
-
-// ── Look back: last year's answers under this year's questions ──
-let compareForm = null;   // {year, fd} for the intake form's "Show {year} answers"
-const COMPARE_KEY = 'pfo_compare_prev';
-const compareOn = () => { try { return localStorage.getItem(COMPARE_KEY) !== '0'; } catch(e) { return true; } };
-const YEAR_INCOME = ['w2_income','business_income','st_cap_gains','lt_cap_gains','interest_income','qualified_dividends','nonqualified_dividends','other_income','federal_tax_liability','state_tax_liability'];
-function addPrevHints(fields) {
-  const P = compareForm && compareForm.fd, py = compareForm && compareForm.year;
-  if (!P) return;
-  const body = document.getElementById('cf-form-body');
-  const on = compareOn();
-  let shown = 0;
-  const addToggle = () => {
-    body.insertAdjacentHTML('afterbegin', `<label class="cf-compare"><input type="checkbox" id="cf-compare-toggle"${on ? ' checked' : ''}/> Show ${py} answers</label>`);
-    document.getElementById('cf-compare-toggle').addEventListener('change', ev => {
-      try { localStorage.setItem(COMPARE_KEY, ev.target.checked ? '1' : '0'); } catch(e) {}
-      renderCFSection();
-    });
-  };
-  const show = v => Array.isArray(v) ? v.filter(x => typeof x !== 'object').join(', ') : String(v ?? '').trim();
-  const walk = list => list.forEach(f => {
-    if (f.follow) walk(f.follow);
-    if (SPECIAL_TYPES.includes(f.type) || String(f.id).startsWith('cy_')) return;
-    let key = f.id, label = String(py);
-    if (YEAR_INCOME.includes(f.id)) { key = 'cy_' + f.id; label = py + ' estimate'; }
-    const pv = show(P[key]), cv = show(currentFormData[f.id]);
-    if (!pv || pv === cv) return;
-    const anchor = document.getElementById('cf-' + f.id) || document.getElementById('rg-' + f.id) || document.querySelector(`[name="cf-${f.id}"]`);
-    const group = anchor && anchor.closest('.field-group');
-    if (!group || group.querySelector(':scope > .prev-hint')) return;
-    shown++;
-    if (on) group.insertAdjacentHTML('beforeend', `<div class="prev-hint">${esc(label)}: <b>${esc((f.type === 'currency' ? '$' : '') + (pv.length > 80 ? pv.slice(0, 78) + '…' : pv))}</b></div>`);
-  });
-  walk(fields);
-  if (shown) addToggle();   // only on sections where last year's answers differ
-}
-
 // ── Home: an existing client's next year ──
 let homeClients = null;
 async function renderHomeExisting() {
@@ -2603,14 +2579,14 @@ async function renderHomeExisting() {
   const q = document.getElementById('home-existing-search').value.trim().toLowerCase();
   document.getElementById('home-existing-search').placeholder = `Search ${homeClients.length} client${homeClients.length === 1 ? '' : 's'}…`;
   const all = homeClients.filter(c => !q || (c.client_name || '').toLowerCase().includes(q)).sort((a, b) => (a.client_name || '').localeCompare(b.client_name || ''));
-  const rows = all.slice(0, 8);
-  if (!rows.length) { list.innerHTML = `<div style="font-size:13px;color:var(--text-light);">${q ? 'No clients match.' : 'No clients yet.'}</div>`; return; }
-  list.innerHTML = (all.length > rows.length ? `<div style="font-size:12px;color:var(--text-light);margin-bottom:4px;">${all.length} clients · type to narrow</div>` : '') + rows.map(c => {
-    const {years} = yearsFromRecord(c), latest = years[years.length - 1], closed = (yearsFromRecord(c).info[latest] || {}).status === 'closed';
-    const next = latest + 1 <= calendarYear() + 1 ? latest + 1 : null;
-    return `<div class="home-client-row"><span class="hc-name">${esc(c.client_name || 'Unknown')}</span><span class="cf-tag cf-tag-year" style="margin:0;">${latest}</span>${closed ? '<span class="cf-tag cf-tag-closed" style="margin:0;">Closed</span>' : ''}
-      ${next ? `<button type="button" class="btn btn-xs btn-primary" data-home-start="${esc(String(c.id))}" data-year="${next}">Start ${next} plan</button>`
-             : `<button type="button" class="btn btn-xs" data-home-open="${esc(String(c.id))}" data-year="${latest}">Open ${latest}</button>`}</div>`;
+  if (!all.length) { list.innerHTML = `<div style="font-size:13px;color:var(--text-light);">${q ? 'No clients match.' : 'No clients yet.'}</div>`; return; }
+  // Every client (the list scrolls): each plan year opens that year; the next one can be started.
+  list.innerHTML = all.map(c => {
+    const {years} = yearsFromRecord(c), latest = years[years.length - 1];
+    const next = latest + 1 <= calendarYear() + 1 ? latest + 1 : null, cid = esc(String(c.id));
+    return `<div class="home-client-row"><span class="hc-name">${esc(c.client_name || 'Unknown')}</span>
+      <span class="hc-years">${years.slice(-3).map(y => `<button type="button" class="hc-year" data-home-open="${cid}" data-year="${y}" title="Open ${y}">${y}</button>`).join('')}</span>
+      ${next ? `<button type="button" class="btn btn-xs btn-primary" data-home-start="${cid}" data-year="${next}">Start ${next}</button>` : ''}</div>`;
   }).join('');
 }
 function setHomeTab(tab) {
@@ -2667,7 +2643,7 @@ async function startSession() {
   if (!id) return;
   noteClientRecord({id, created_at: Date.now(), form_data: planYear ? {__yearInfo: {origin: planYear}} : {}});
   currentClientId = id;
-  resetYearState(); compareForm = null;
+  resetYearState();
   homePlanYear = null; renderHomePlanYear();
   nameInput.value = '';
   if (document.getElementById('home-cpa-select')) document.getElementById('home-cpa-select').value = '';
@@ -2800,11 +2776,10 @@ async function renderClientList() {
   clients.forEach(c => {
     const date = new Date(c.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
     // The plan year the client opens on (this year when it has one, else its latest) and that year's status.
-    const cys = yearsFromRecord(c), cy = activeYear(c.id), cyClosed = (cys.info[cy] || {}).status === 'closed';
+    const cys = yearsFromRecord(c), cy = activeYear(c.id);
     const complete = yearFormComplete(c, cy);
     const latest = cys.years[cys.years.length - 1];
     const startNext = latest < calendarYear() ? latest + 1 : null;
-    const yearTitle = cys.years.length > 1 ? ` title="Plan years: ${cys.years.join(', ')}"` : '';
     const card = document.createElement('div');
     card.className = 'card';
     card.style.marginBottom = '10px';
@@ -2836,8 +2811,8 @@ async function renderClientList() {
         <div>
           <span class="client-name-text" style="font-family:'Cormorant Garamond',serif;font-size:19px;font-weight:600;color:var(--navy);">${esc(c.client_name||'Unknown')}</span>
           <button class="client-rename-btn" data-action="rename-client" data-id="${esc(String(c.id))}" title="Rename client" aria-label="Rename ${esc(c.client_name||'client')}">Rename</button>
-          <span class="cf-tag cf-tag-year"${yearTitle}>${cy}</span>
-          ${cyClosed ? '<span class="cf-tag cf-tag-closed">Closed</span>' : `<span class="cf-tag ${complete?'cf-tag-complete':'cf-tag-pending'}">${complete?'Complete':'Pending'}</span>`}
+          ${cys.years.length > 1 ? cys.years.map(y => `<button type="button" class="cf-tag cf-tag-year${y === cy ? '' : ' cf-tag-other'}" data-action="open-year" data-year="${y}" data-id="${esc(String(c.id))}" title="Open ${y}">${y}</button>`).join('') : `<span class="cf-tag cf-tag-year">${cy}</span>`}
+          <span class="cf-tag ${complete?'cf-tag-complete':'cf-tag-pending'}">${complete?'Complete':'Pending'}</span>
           ${cpaInfo}${cpaAssign}${progressBadge}
           <div style="font-size:12px;color:var(--text-light);margin-top:3px;">${date}</div>
         </div>
@@ -2880,6 +2855,7 @@ async function renderClientList() {
         else if (action === 'open-followup') openFollowUpById(id, btn.dataset.name||'');
         else if (action === 'rename-client') startClientRename(card, id, c.client_name || '');
         else if (action === 'start-year') confirmStartYear(c.id, +btn.dataset.year, c.client_name || '');
+        else if (action === 'open-year') openClientYear(c.id, c.client_name || '', +btn.dataset.year);
         else if (action === 'delete-client') { pendingDeleteId = id; document.getElementById('delete-modal').classList.add('open'); }
         else if (action === 'toggle-client-notes') {
           const field = document.getElementById('cnf-'+id);
@@ -3233,8 +3209,6 @@ async function openIntakeById(clientId, clientName, opts) {
   const rec = await dbGet(TBL_CLIENTS, clientId);
   if (!rec) { toast('Could not load this client. Check the connection and try again.'); return; }
   currentFormData = formFor(rec);
-  compareForm = prevYearOf(rec, activeYear(clientId));
-  if (compareForm && isFirstYear(clientId)) compareForm = null;
   document.getElementById('intake-client-title').textContent = clientName;
   renderCFSection();
   showView('intake');
@@ -3370,15 +3344,10 @@ function renderCFSection() {
   wireNwViewToggle();
   wireNwSheet();
   afterSectionRender();
-  addPrevHints(secFields);
+  addPriorColumn(secFields);
   const isLast = cfSection === FORM_SECTIONS.length-1;
   const nav = document.getElementById('cf-nav-buttons');
   nav.innerHTML = '';
-  if (currentClientId && !isFirstYear()) {   // a later year: back to its What changed? list
-    const r = document.createElement('button'); r.className = 'btn'; r.textContent = '← What changed?';
-    r.addEventListener('click', () => goToStage('review'));
-    nav.appendChild(r);
-  }
   if (cfSection > 0) {
     const b = document.createElement('button'); b.className='btn'; b.textContent='← Back';
     b.addEventListener('click', async ()=>{ await flushSave(); cfSection=Math.max(cfSection-1,0); renderCFSection(); window.scrollTo(0,0); });
@@ -3419,7 +3388,7 @@ function copyPriorIncome() {
 
 function renderField(f, qNum) {
   if (/\{(CY|PY|CY2|NY2)\}/.test(f.label || '')) f = {...f, label: withYears(f.label)};
-  if (f.type==='copyprior') return `<div class="lock-hide" style="margin:-.25rem 0 .75rem;"><button type="button" class="btn btn-sm" onclick="copyPriorIncome()">${esc(f.label)}</button></div>`;
+  if (f.type==='copyprior') return `<div style="margin:-.25rem 0 .75rem;"><button type="button" class="btn btn-sm" onclick="copyPriorIncome()">${esc(f.label)}</button></div>`;
   const req = f.required ? '<span class="req">*</span>' : '';
   const qNumHtml = qNum ? `<span class="field-qnum">${qNum}.</span>` : '';
   let inner = '';
@@ -3729,7 +3698,7 @@ async function saveClientForm(id, fd, extra, pull) {
     return;
   }
   // The plan year these answers belong to: the first year's are the top of form_data, later years' are
-  // form_data.__years[year]. A closed year is never written (it may have been closed in another window).
+  // form_data.__years[year].
   const remoteInfo = isObj(remoteAll.__yearInfo) ? remoteAll.__yearInfo : {};
   const origin = Number.isInteger(+remoteInfo.origin) && +remoteInfo.origin > 2000 ? +remoteInfo.origin : clientYears(id).origin;
   // Whether these are the first year's answers was decided when they were loaded (never re-derived here,
@@ -3739,10 +3708,6 @@ async function saveClientForm(id, fd, extra, pull) {
   if (!first && !(isObj(remoteAll.__years) && isObj(remoteAll.__years[year]))) {
     console.error('save: plan year', year, 'is not in the saved record');
     if (fd === currentFormData) toast('This change was not saved: the ' + year + ' plan year was not found. Reload the client.');
-    return;
-  }
-  if (remoteInfo[year] && remoteInfo[year].status === 'closed') {
-    if (fd === currentFormData && !jsonEq(mine, base)) toast(year + ' is closed, so this change was not saved. Reopen ' + year + ' to edit it.');
     return;
   }
   const remote = first ? stripYearKeys(remoteAll) : remoteAll.__years[year];
@@ -3798,18 +3763,6 @@ async function saveIntakeNow(id, mine, extra) {
   let remote;
   try { remote = (await fetchIntakeRow(id)) || {}; }
   catch (e) { console.error('intake save: could not read saved record:', e?.message || e); toast('Save failed (connection?) — please try again.'); return null; }
-  // A closed year's priorities, plan and follow-up are read-only: hand back what is saved, write nothing.
-  // Checked against the saved client record (the year may have been closed in another window).
-  const ry = intakeRowYears.get(key);
-  if (ry) {
-    let closedNow = yearClosed(ry.clientId, ry.year);
-    if (!closedNow) {
-      try { const cf = await fetchSavedFormData(ry.clientId); closedNow = !!(isObj(cf.__yearInfo) && isObj(cf.__yearInfo[ry.year]) && cf.__yearInfo[ry.year].status === 'closed'); }
-      catch(e) { /* the save below reports connection problems */ }
-      if (closedNow) { await dbGet(TBL_CLIENTS, ry.clientId); toast(ry.year + ' was closed in another window, so this change was not saved.'); renderFlowStepper(); }
-    }
-    if (closedNow) return {items: remote.items || [], ai_items: remote.ai_items || [], form_data: remote.form_data || {}};
-  }
   const payload = {...(extra || {})}, synced = clone(base) || {};
   let otherWindow = false;
   ['items', 'ai_items'].forEach(f => {
@@ -4763,7 +4716,6 @@ function triggerCond(fid, val) {
 }
 
 async function cfSubmit() {
-  if (yearLocked()) { await goToStage('prioritizer'); return; }   // a closed year: just move on
   const tag = formYears.get(currentFormData);
   if (tag && !tag.first) { await flushSave(); if (!(await saveYearInfo(currentClientId, tag.year, {formComplete: true}))) return; }
   else await flushSave({form_status:'complete'});
@@ -4852,11 +4804,6 @@ async function runAnalysisBackground(clientId) {
 }
 
 async function runAnalysisAndPopulate(clientId) {
-  if (yearLocked()) {   // a closed year never generates (or saves) new priorities
-    document.getElementById('p-items-container').innerHTML = `<div style="padding:2rem;text-align:center;color:var(--text-muted);font-size:14px;">No priorities were saved for ${activeYear()}.</div>`;
-    document.getElementById('p-saved-status').textContent = '';
-    return;
-  }
   const y0 = activeYear(clientId);   // the year these priorities are for
   try {
     const res = await fetch(PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:3000,messages:[{role:'user',content:buildPrompt(currentFormData)}]})});
@@ -5091,7 +5038,6 @@ async function runAnalysis(clientId) {
 }
 
 async function saveAIItems(cid, year) {
-  if (await yearClosedNow(cid, year ?? activeYear(cid))) return;
   const existing = await getIntakeForClient(cid, year);
   if (existing) {
     trackIntake(existing);
@@ -5209,15 +5155,16 @@ function renderPForm() {
   const head       = document.getElementById('p-items-head');
   const summaryBar = document.getElementById('progress-summary-bar');
 
-  // Progress tracking removed — always use simple layout
-  head.style.gridTemplateColumns = '';
-  head.innerHTML = '<span style="text-align:center;">#</span><span style="padding-left:6px;">Focus area</span><span>Priority</span><span></span>';
+  // Side by side: last year's rank and priority in a column after the number.
+  const split = priorItemsReady();
+  const gridCols = split ? '40px 150px 1fr 280px 36px' : '40px 1fr 280px 36px';
+  head.style.gridTemplateColumns = split ? gridCols : '';
+  head.innerHTML = '<span style="text-align:center;">#</span>' + (split ? `<span style="padding-left:8px;">${prior.year}</span>` : '') + '<span style="padding-left:6px;">Focus area</span><span>Priority</span><span></span>';
   summaryBar.style.display = 'none';
 
   const container = document.getElementById('p-items-container');
   container.innerHTML = '';
   let pDragSrc = null;
-  const gridCols = '40px 1fr 280px 36px';
 
   pItems.forEach((item, idx) => {
     const sc = item.status ? 'status-'+item.status : 'status-none';
@@ -5264,6 +5211,7 @@ function renderPForm() {
 
     row.innerHTML =
       `<div class="item-cell item-num-cell">${idx+1}</div>`+
+      (split ? priorPriorityCell(item) : '')+
       `<div class="item-cell" style="padding-left:8px;"><div class="item-text-display" data-id="${item.id}" title="Click to edit">${esc(item.text)}</div></div>`+
       `<div class="item-cell"><div class="status-group">`+
         `<button class="chip${item.status==='critical'?' active-critical':''}" data-action="status" data-id="${item.id}" data-status="critical">Critical</button>`+
@@ -5346,7 +5294,7 @@ function renderPForm() {
     block.appendChild(row);
     block.appendChild(notesArea);
     container.appendChild(block);
-  });
+  });  if (split) container.insertAdjacentHTML('beforeend', priorMissingHTML());
 }
 
 let autosavePTimer;
@@ -5377,14 +5325,7 @@ function addPItem() {
 
 // Save the priorities record (items, AI suggestions, a copy of the answers). includePlan: also save an
 // in-memory plan when none is saved yet. Returns the saved values (merged with other windows).
-// Whether a year is closed in the saved record right now (another window may have closed it).
-async function yearClosedNow(id, y) {
-  if (yearClosed(id, y)) return true;
-  try { const f = await fetchSavedFormData(id); return !!(isObj(f.__yearInfo) && isObj(f.__yearInfo[y]) && f.__yearInfo[y].status === 'closed'); }
-  catch(e) { return false; }
-}
 async function savePrioritiesRecord(includePlan) {
-  if (!pCurrentId && await yearClosedNow(currentClientId, activeYear())) return null;   // a closed year never gets a new priorities row
   const fd = intakeAnswersCopy(pClientFormData, pCurrentId);
   if (includePlan && hasPlanItems(planData)) fd.__plan_data = planData;
   const meta = {client_id:String(currentClientId), client_name:currentClientName, staff_name:staffName, saved_at:Date.now()};
@@ -5501,7 +5442,7 @@ async function openExportById(clientId, clientName) {
     ? savedPlan
     : { goals:[], friction:[], actions:[], accomplished:[] };
 
-  try { await loadTaxModule(); await loadClosedYearSummary(); } catch(e) { /* tax summary is optional */ }
+  try { await loadTaxModule(); await loadYearsSummary(); } catch(e) { /* tax summary is optional */ }
   buildPDFPreview();
   document.getElementById('export-client-subtitle').textContent = currentClientName + '  ·  ' + activeYear() + ' plan  ·  ' + new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
   // Show "Back to plan" if a plan exists, otherwise "Back to priorities"
@@ -5850,7 +5791,6 @@ async function confirmDeleteUser() {
 }
 
 async function generatePlanWithAI() {
-  if (yearLocked()) { renderPlanView(false); return; }   // a closed year never generates a plan
   const cid0 = currentClientId, y0 = activeYear(), row0 = pCurrentId;
   try {
     const prompt = buildPlanPrompt();
@@ -6010,7 +5950,10 @@ function renderPlanView(loading, error) {
     + (statement ? `<div class="card" style="margin-top:1.25rem;"><div class="form-section-title" style="font-size:18px;margin-bottom:.5rem;">Financial statement</div>${statement}</div>` : '');
 
   const grid = document.getElementById('plan-grid');
+  const split = priorItemsReady();   // side by side: last year's block on the left of each
+  grid.classList.toggle('split', split);
   cols.forEach(col => {
+    if (split) grid.appendChild(priorPlanColumn(col));
     const items = planData[col.key] || [];
     const colEl = document.createElement('div');
     colEl.className = `plan-col ${col.cls}`;
@@ -6733,7 +6676,7 @@ async function exportAllToXLSX() {
         return Array.isArray(v) ? v.join('; ') : (v ?? '');
       });
 
-      const status = yearClosed(client.id, planYear) ? 'closed' : yearFormComplete(client, planYear) ? 'complete' : (planYear === clientYears(client.id).origin ? client.form_status||'' : 'pending');
+      const status = yearFormComplete(client, planYear) ? 'complete' : (planYear === clientYears(client.id).origin ? client.form_status||'' : 'pending');
       return [date, planYear, client.client_name||'', client.staff_name||'', client.cpa_code||'', status,
         critical, optional, bypass, items.length,
         ...priorityCells, ...formCells, client.staff_notes||''];
