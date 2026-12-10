@@ -970,7 +970,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.20.0'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.20.1'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -1208,7 +1208,7 @@ let followUpIntakeId = null;
 // form_data.__yearInfo = {origin, [year]: {status, ...}}. Priorities, the action plan and follow-up are
 // one pfo_intakes row per year (rows of later years carry form_data.__year). Nothing is written to a
 // record just by opening it.
-const YEAR_KEYS = ['__years', '__yearInfo', '__snapshots'];
+const YEAR_KEYS = ['__years', '__yearInfo', '__snapshots', '__rev'];   // __rev: the record's save revision (see casClientFormData)
 const clientYearsCache = new Map();   // client id -> {origin, years (ascending), info}
 const yearChoice = new Map();         // client id -> plan year picked in this session
 const calendarYear = () => new Date().getFullYear();
@@ -2010,16 +2010,22 @@ function updateClientFormData(id, fn, verify) {
 }
 function updateClientFormDataNow(id, fn) {
   const job = saveChain.then(async () => {
-    let remoteAll;
-    try { remoteAll = await fetchSavedFormData(id); }
-    catch(e) { console.error('could not read saved record:', e?.message || e); toast('Save failed (connection?) — please try again.'); return false; }
-    let next;
-    try { next = fn(clone(remoteAll) || {}); }
-    catch(e) { console.error('plan year update failed:', e); toast('That could not be saved. Reload the page and try again.'); return false; }
-    if (!next) return 'skipped';
-    if (!(await dbUpdate(TBL_CLIENTS, id, {form_data: next}))) return false;
-    await dbGet(TBL_CLIENTS, id);   // refreshes this window's view of the client's years
-    return 'saved';
+    for (let attempt = 0; attempt < CAS_TRIES; attempt++) {
+      let remoteAll;
+      try { remoteAll = await fetchSavedFormData(id); }
+      catch(e) { console.error('could not read saved record:', e?.message || e); toast('Save failed (connection?) — please try again.'); return false; }
+      let next;
+      try { next = fn(clone(remoteAll) || {}); }
+      catch(e) { console.error('plan year update failed:', e); toast('That could not be saved. Reload the page and try again.'); return false; }
+      if (!next) return 'skipped';
+      const r = await casClientFormData(id, remoteAll.__rev, next);
+      if (r === 'conflict') continue;   // another window saved in between: apply the change to its version
+      if (!r) return false;
+      await dbGet(TBL_CLIENTS, id);   // refreshes this window's view of the client's years
+      return 'saved';
+    }
+    toast('This client is being saved from another window — please try again.');
+    return false;
   });
   saveChain = job.catch(() => {});
   return job;
@@ -3691,6 +3697,39 @@ async function flushSave(extra) {
   if (!pendingSave && currentClientId) pendingSave = {id: currentClientId, fd: currentFormData};
   await runSave(extra, true);
 }
+// Compare-and-swap: form_data is written only if it still has the revision (__rev) it was read with, so a
+// save can never overwrite another window's save that landed in between (e.g. another plan year's answers).
+// Each write stamps a new revision. 'ok', 'conflict' (re-read and merge again) or false (failed).
+const CAS_TRIES = 5;
+const newRev = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+async function casClientFormData(id, seenRev, next, extra) {
+  const rev = newRev(), form_data = {...next, __rev: rev};
+  if (!useCloud) {
+    const cur = await dbGet(TBL_CLIENTS, id);
+    if (((cur && cur.form_data) || {}).__rev !== seenRev) return 'conflict';
+    return (await dbUpdate(TBL_CLIENTS, id, {form_data, ...(extra || {})})) ? 'ok' : false;
+  }
+  try {
+    const payload = {form_data, ...(extra || {})};
+    if (!schemaCpaCodeExists) { delete payload.cpa_code; delete payload.client_status; }
+    let q = db.from(TBL_CLIENTS).update(payload).eq('id', id);
+    q = seenRev === undefined || seenRev === null ? q.is('form_data->>__rev', null) : q.eq('form_data->>__rev', seenRev);
+    const {data, error} = await q.select('id');
+    if (error) {
+      // The revision check itself was refused (not a conflict): save as before rather than lose the change.
+      console.warn('conditional save refused, saving without the revision check:', error.message || error.code);
+      return (await dbUpdate(TBL_CLIENTS, id, payload)) ? 'ok' : false;
+    }
+    if (data && data.length) return 'ok';
+    // No row matched: someone else saved first (or the update landed but wasn't returned — check).
+    const now = await fetchSavedFormData(id).catch(() => null);
+    return now && now.__rev === rev ? 'ok' : 'conflict';
+  } catch(e) {
+    console.error('save error:', e?.message || e?.details || JSON.stringify(e));
+    toast('Update failed: ' + (e?.message || e?.code || 'unknown error'));
+    return false;
+  }
+}
 async function fetchSavedFormData(id) {
   if (!useCloud) return ((await dbGet(TBL_CLIENTS, id)) || {}).form_data || {};
   const {data, error} = await db.from(TBL_CLIENTS).select('form_data').eq('id', id).single();
@@ -3702,34 +3741,38 @@ async function saveClientForm(id, fd, extra, pull) {
   backupFormLocally(id, fd, tag && tag.year);   // this window's answers, before anything can go wrong
   const base = formBases.get(fd) || {};
   const mine = clone(fd);
-  let remoteAll;
-  try { remoteAll = await fetchSavedFormData(id); }
-  catch (e) {
-    console.error('save: could not read saved record:', e?.message || e);
-    toast('Save failed (connection?) — retrying. Keep this page open.');
-    if (!pendingSave) { pendingSave = {id, fd}; autosaveTimer = setTimeout(() => runSave(), 5000); }
-    return;
-  }
-  // The plan year these answers belong to: the first year's are the top of form_data, later years' are
-  // form_data.__years[year].
-  const remoteInfo = isObj(remoteAll.__yearInfo) ? remoteAll.__yearInfo : {};
-  const origin = Number.isInteger(+remoteInfo.origin) && +remoteInfo.origin > 2000 ? +remoteInfo.origin : clientYears(id).origin;
-  // Whether these are the first year's answers was decided when they were loaded (never re-derived here,
-  // so a changed origin can't send them elsewhere). A later year must still exist in the saved record.
-  const first = tag ? tag.first : true;
-  const year = first ? origin : tag.year;
-  if (!first && !(isObj(remoteAll.__years) && isObj(remoteAll.__years[year]))) {
-    console.error('save: plan year', year, 'is not in the saved record');
-    if (fd === currentFormData) toast('This change was not saved: the ' + year + ' plan year was not found. Reload the client.');
-    return;
-  }
-  const remote = first ? stripYearKeys(remoteAll) : remoteAll.__years[year];
-  const merged = merge3(base, mine, remote) || {};
-  const full = first
-    ? {...merged, ...Object.fromEntries(YEAR_KEYS.filter(k => k in remoteAll).map(k => [k, remoteAll[k]]))}
-    : {...remoteAll, __years: {...(isObj(remoteAll.__years) ? remoteAll.__years : {}), [year]: merged}};
-  const ok = await dbUpdate(TBL_CLIENTS, id, {form_data: full, ...(extra || {})});
-  if (!ok) {
+  let remoteAll, merged, year, ok = false;
+  for (let attempt = 0; attempt < CAS_TRIES && ok !== 'ok'; attempt++) {
+    try { remoteAll = await fetchSavedFormData(id); }
+    catch (e) {
+      console.error('save: could not read saved record:', e?.message || e);
+      toast('Save failed (connection?) — retrying. Keep this page open.');
+      if (!pendingSave) { pendingSave = {id, fd}; autosaveTimer = setTimeout(() => runSave(), 5000); }
+      return;
+    }
+    // The plan year these answers belong to: the first year's are the top of form_data, later years' are
+    // form_data.__years[year].
+    const remoteInfo = isObj(remoteAll.__yearInfo) ? remoteAll.__yearInfo : {};
+    const origin = Number.isInteger(+remoteInfo.origin) && +remoteInfo.origin > 2000 ? +remoteInfo.origin : clientYears(id).origin;
+    // Whether these are the first year's answers was decided when they were loaded (never re-derived here,
+    // so a changed origin can't send them elsewhere). A later year must still exist in the saved record.
+    const first = tag ? tag.first : true;
+    year = first ? origin : tag.year;
+    if (!first && !(isObj(remoteAll.__years) && isObj(remoteAll.__years[year]))) {
+      console.error('save: plan year', year, 'is not in the saved record');
+      if (fd === currentFormData) toast('This change was not saved: the ' + year + ' plan year was not found. Reload the client.');
+      return;
+    }
+    const remote = first ? stripYearKeys(remoteAll) : remoteAll.__years[year];
+    merged = merge3(base, mine, remote) || {};
+    const full = first
+      ? {...merged, ...Object.fromEntries(YEAR_KEYS.filter(k => k in remoteAll).map(k => [k, remoteAll[k]]))}
+      : {...remoteAll, __years: {...(isObj(remoteAll.__years) ? remoteAll.__years : {}), [year]: merged}};
+    ok = await casClientFormData(id, remoteAll.__rev, full, extra);
+    if (!ok) break;
+  }   // 'conflict': another window saved in between — read its version and merge again
+  if (ok !== 'ok') {
+    if (ok === 'conflict') console.warn('save: record kept changing; will retry');
     if (!pendingSave) { pendingSave = {id, fd}; autosaveTimer = setTimeout(() => runSave(), 5000); }
     return;
   }
@@ -6782,7 +6825,7 @@ async function confirmDelete(){
   if (id) {
     const rec = await dbGet(TBL_CLIENTS, id);
     const marker = {at: Date.now(), by: staffName || ''};
-    await dbUpdate(TBL_CLIENTS, id, {form_data: {...((rec && rec.form_data) || {}), __deleted: marker}});
+    await updateClientFormData(id, fd => ({...fd, __deleted: marker}));
     if (String(currentClientId) === String(id)) {
       // Make sure a pending autosave can't write the client back without the marker.
       clearTimeout(autosaveTimer); pendingSave = null;
