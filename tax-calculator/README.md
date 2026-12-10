@@ -49,6 +49,29 @@ and Priorities. The code is in `src/site/` (`tax-step.js`, `tax-step.css`).
 - **Detailed Results** shows each strategy without vs. with, how it's sized, the contribution, the
   tax, and an expandable full calculation.
 
+## Plan years and tax tables by year
+
+- **Plan years** (`src/site/years.js`, used by `/index.html`): a client's first year keeps its answers at the
+  top of `form_data`; later years are `form_data.__years[year]`, with details in `form_data.__yearInfo`. Every
+  year stays editable. Starting a year (`rollForward`) copies every answer, moves last year's current-year
+  income into this year's prior-year fields, adds a year to ages, and keeps the tax assumptions, line items
+  and carryforwards. `carriedPlan` keeps last year's ongoing strategies selected: line-item deductions,
+  Augusta Rule, Family Payroll, and the Owner's Benefit Plan while years of contributions remain
+  (`__tax.dbYears`, the "Years contributing" control). Priorities and the action plan are copied into the
+  new year's row (`carryPriorities`). On the tax page the advisor confirms what was implemented last year
+  (`applyOutcomes`): "Not implemented" turns off a carried strategy, a different OBP amount sets this
+  year's contribution, and LEAP tranches and a history are recorded. Carryforwards
+  (`__tax.carryforwards`, entered under Strategy assumptions) go into the engine (`profile.carryforwards`).
+- **Side by side:** a later year can show the year before beside it on the form, tax plan, priorities and
+  action plan (`yearSnapshot` gives last year's plan), with buttons to copy last year's answers or items.
+- **Tax year:** the page passes the plan year as `fd.__planYear` (never saved); `planYearOf` uses it, so a
+  2027 plan uses 2027 tables. First-year records from 2026 or before stay on 2026.
+- **Tables:** `src/tables/federal.js` has 2026 and 2027 (Rev. Proc. 2026-35). A year that isn't loaded uses
+  the latest loaded year indexed at 2.5% a year (`estimated: true`; fixed-dollar amounts aren't indexed; SALT
+  follows the statute), and the tax page shows an "Estimated" tag. Each new year: copy the latest block,
+  update every number from that year's Revenue Procedure (and the SSA wage base), and add a test in
+  `tests/years.test.js`. State standard deductions are indexed the same way until added.
+
 ## Running it
 
 ES modules need a web server (opening the file directly won't work). From the repo root:

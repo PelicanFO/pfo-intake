@@ -16,13 +16,15 @@ import { defaultModel } from '../engine/model.js';
 import { ALL_OFF, normalizeRules } from '../engine/rules.js';
 import { computeReturn } from '../engine/taxReturn.js';
 import { STRATEGIES, defaultParams } from '../strategies/index.js';
-import { stateCodeFor } from '../tables/states/index.js';
+import { stateCodeFor, stateTables } from '../tables/states/index.js';
 import { federalTables } from '../tables/federal.js';
 import { money, pct } from '../engine/ledger.js';
 import { augustaRule, familyPayroll, FOUNDATIONAL_PARAMS, entityOf } from './foundational.js';
 import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_SCOPES, ITEM_KINDS, INCOME_KINDS, lineItemsOf, baseIncomeItems } from './plan.js';
 import { beforeAfter, short, investChart, realisticPath, contributionPath, lineChart } from './charts.js';
 import { form1040HTML, form1040Lines, FORM1040_CSS } from './form1040.js';
+import { trancheValue } from './years.js';
+export * from './years.js';
 
 export const SITE_RULES = {
   ...ALL_OFF, clampNegative: true, standardDeduction: true, stateStandardDeduction: true,
@@ -172,6 +174,11 @@ export function intakeToModel(fdIn = {}) {
   const wagesSaved = saved.qbiWages !== undefined && saved.qbiWages !== null && saved.qbiWages !== '';
   p.qbiWages = wagesSaved ? num(saved.qbiWages) : num(fd.biz_w2_wages) > 0 ? num(fd.biz_w2_wages) : null;
   if (incomeItems.length) p.extraItems = incomeItems;
+  // Carryforwards from last year's return (Scenario options > Strategy assumptions).
+  const cfw = saved.carryforwards;
+  if (cfw && ['charitable', 'capitalLoss', 'nol', 'credit'].some((k) => num(cfw[k]) > 0)) {
+    p.carryforwards = { from: cfw.from || null, charitable: num(cfw.charitable), capitalLoss: num(cfw.capitalLoss), nol: num(cfw.nol), credit: num(cfw.credit) };
+  }
   // Income buffer (v1.17.2): the share of income each strategy leaves un-offset. New clients are stamped
   // 10%; clients from before keep 0% (their figures don't change) unless it's set under Scenario options.
   m.incomeBuffer = incomeBufferOf(saved);
@@ -190,7 +197,10 @@ export function intakeToModel(fdIn = {}) {
   // 100% income offset, which over-sizes it once QBI and the standard deduction are counted).
   const fill12 = { film: { film: { offset: { fillToBracket: 0.12 } } } };
   m.sizing = { ...m.sizing, db: { ...fill12, ...(m.sizing.db || {}) }, roth: { ...fill12, ...(m.sizing.roth || {}) }, dbRoth: { ...fill12, ...(m.sizing.dbRoth || {}) } };
-  return { model: m, notes, stateName, stateCode: code, stateRate, stateRateSource, income, qbi, taxYear: ty };
+  // Tax tables not yet published for the year: last year's indexed for inflation (labelled on the page).
+  let estimatedTables = false;
+  try { estimatedTables = federalTables(m.year).estimated ? 'federal' : stateTables(code, m.year, p.stateCustom).estimated ? 'state' : false; } catch (e) { /* reported by the engine */ }
+  return { model: m, notes, stateName, stateCode: code, stateRate, stateRateSource, income, qbi, taxYear: ty, estimatedTables };
 }
 
 // ------------------------------------------------------------------ results
@@ -429,6 +439,7 @@ export function taxSummary(fd = {}) {
   const planNamesList = planNames(pSel);
   return {
     taxYear: a.taxYear,
+    modelYear: a.model.year,
     plan: planNamesList.length && (pPlan.savings > 0.5 || !useRec) ? { label: planNamesList.join(' + '), savings: pPlan.savings, pct: pPlan.savings / Math.max(1, pPlan.baseline), custom: P.mode === 'custom' } : null,
     liability: cmp.blocks.base.baseline,
     strategies: [
@@ -732,7 +743,7 @@ export function renderTaxStep(root, fd, handlers) {
     }
     const P = planFor(f);
     const tips = suggestions(f);
-    resultsEl.innerHTML = resultsHTML(P, tips, f);
+    resultsEl.innerHTML = resultsHTML(P, tips, f) + earlierYearsHTML(f) + (handlers.yearsSummary ? planYearsHTML(handlers.yearsSummary(f), planYearOf(f)) : '');
     builderEl.innerHTML = builderHTML(P, tips);
   };
   const drawOptions = () => { const f = effective(); optionsEl.innerHTML = optionsHTML(intakeToModel(f), f.__tax || {}, fd); };
@@ -744,7 +755,7 @@ export function renderTaxStep(root, fd, handlers) {
   optionsEl.addEventListener('input', side.input);
   root.addEventListener('change', (e) => {
     if (side.change(e)) return;
-    if (e.target.matches('[data-tx-aml]')) { setAml(e.target); draw(); }
+    if (e.target.matches('[data-tx-aml]')) { amlChange(e.target, saved, () => handlers.save({ ...saved })); draw(); }
   });
   root.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-tx-detail]')) { e.preventDefault(); e.target.click(); }
@@ -788,6 +799,14 @@ export function renderTaxStep(root, fd, handlers) {
  * and the strategy detail pages. Edits `saved`; draw() redraws the page and the strategy list,
  * drawOptions() the line items and options. Each handler returns true when it handled the event.
  */
+/** The advisor chose strategy k (or the whole selection): it is theirs now, so last year's answers no longer change it. */
+export function ownSelection(saved, k = null) {
+  for (const f of ['outcomeSel', 'carried']) {
+    if (!saved[f]) continue;
+    if (k === null) delete saved[f];
+    else { const o = { ...saved[f] }; delete o[k]; if (Object.keys(o).length) saved[f] = o; else delete saved[f]; }
+  }
+}
 function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
   // Plan-wide line items go in the plan (a client with no saved plan and no selection yet starts one).
   const addDedToPlan = () => {
@@ -809,6 +828,11 @@ function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
       saved.params[sid] = saved.params[sid] || {};
       if (el.value === '') delete saved.params[sid][pk];
       else saved.params[sid][pk] = kind === 'pct' ? num(el.value) / 100 : num(el.value);
+    } else if (key.startsWith('cf:')) {
+      const cf = { ...(saved.carryforwards || {}) };
+      const v = num(el.value);
+      if (v) cf[key.slice(3)] = v; else delete cf[key.slice(3)];
+      if (CARRY_FIELDS.some(([k]) => cf[k])) saved.carryforwards = cf; else delete saved.carryforwards;
     } else if (key === 'incomeBuffer') {
       saved.incomeBuffer = Math.min(0.9, Math.max(0, num(el.value) / 100));
     } else if (key === 'stateRate') {
@@ -840,12 +864,13 @@ function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
       else sel.adv = sel.adv.filter((x) => x !== id);
     } else sel[k] = el.checked;
     saved.plan = sel;
+    ownSelection(saved, k.startsWith('adv:') ? null : k);
     now();
     return true;
   };
   const click = (e) => {
-    if (e.target.closest('[data-tx-recommended]')) { const P = planFor(effective()); saved.plan = { ...P.rec, adv: [...P.rec.adv] }; now(); return true; }
-    if (e.target.closest('[data-tx-clear]')) { saved.plan = { ...EMPTY_SEL, adv: [] }; now(); return true; }
+    if (e.target.closest('[data-tx-recommended]')) { const P = planFor(effective()); saved.plan = { ...P.rec, adv: [...P.rec.adv] }; ownSelection(saved); now(); return true; }
+    if (e.target.closest('[data-tx-clear]')) { saved.plan = { ...EMPTY_SEL, adv: [] }; ownSelection(saved); now(); return true; }
     const add = e.target.closest('[data-tx-add]');
     if (add) {
       const P = planFor(effective());
@@ -922,7 +947,7 @@ function docHeadHTML(a, clientName) {
     <div class="tx-doc-top">
       <div><div class="tx-doc-eyebrow">Pelican Family Office</div>
         <h2 class="tx-doc-title">Tax Plan</h2>
-        <div class="tx-doc-meta">${clientName ? `<span>Prepared for <b>${esc(clientName)}</b></span>` : ''}<span>${esc(date)}</span><span class="tx-doc-year">${esc(a.taxYear.label)}</span><span>${esc(FILING_LABEL[p.filingStatus])}</span><span>${esc(a.stateName)}</span></div></div>
+        <div class="tx-doc-meta">${clientName ? `<span>Prepared for <b>${esc(clientName)}</b></span>` : ''}<span>${esc(date)}</span><span class="tx-doc-year">${esc(a.taxYear.label)}</span>${a.estimatedTables ? `<span class="tx-doc-est" title="Official ${a.model.year} figures are not loaded yet: last year's amounts indexed for inflation">${a.estimatedTables === 'federal' ? `Estimated ${a.model.year} tax tables` : `Estimated ${a.model.year} ${esc(a.stateName)} deduction`}</span>` : ''}<span>${esc(FILING_LABEL[p.filingStatus])}</span><span>${esc(a.stateName)}</span></div></div>
       <details class="tx-doc-profile"><summary>Inputs</summary>
         <div class="tx-chips">${profileChips(a)}</div>
         <button type="button" class="tx-link" data-tx-edit="income">Edit income</button>
@@ -1147,10 +1172,10 @@ const GROUP_CLS = ['ic-a', 'ic-b', 'ic-c'];
 const pctN = (r) => `${Math.round(r * 100)}%`;
 
 /** Return (and, for LEAP, DRO servicing) selects; changes go through setAml and redraw every growth view. */
-function rateCtrl({ dro = false, dbYears = 0 } = {}) {
+function rateCtrl({ dro = false, dbYears = 0, dbCur = 1 } = {}) {
   const opt = (list, cur) => list.map((x) => `<option value="${x}"${Math.abs(x - cur) < 1e-9 ? ' selected' : ''}>${pctN(x)}</option>`).join('');
-  const yrs = dbYears ? [...new Set([1, 2, 3, 5, 10, 15, 20, 25, 30].filter((n) => n <= dbYears).concat(Math.min(AML.dbYears, dbYears)))].sort((x, y) => x - y) : [];
-  return `<div class="tx-aml-ctrl">${dbYears ? `<label>Years contributing <select data-tx-aml="dbYears" aria-label="Years the business contributes">${yrs.map((n) => `<option value="${n}"${n === Math.min(AML.dbYears, dbYears) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}<label>Return <select data-tx-aml="rate" aria-label="Annual return">${opt(AML.rates, AML.rate)}</select></label>
+  const yrs = dbYears ? [...new Set([1, 2, 3, 5, 10, 15, 20, 25, 30].filter((n) => n <= dbYears).concat(Math.min(dbCur, dbYears)))].sort((x, y) => x - y) : [];
+  return `<div class="tx-aml-ctrl">${dbYears ? `<label>Years contributing <select data-tx-aml="dbYears" aria-label="Years the business contributes">${yrs.map((n) => `<option value="${n}"${n === Math.min(dbCur, dbYears) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}<label>Return <select data-tx-aml="rate" aria-label="Annual return">${opt(AML.rates, AML.rate)}</select></label>
     ${dro ? `<label>DRO servicing <select data-tx-aml="dro" aria-label="Taken off the account each year to service the DRO">${opt(AML.dros, AML.dro)}</select></label>` : ''}</div>`;
 }
 
@@ -1184,13 +1209,13 @@ function growthViews(P, fd, share = (k) => { const s = (P.shares || []).find((x)
   const custom = (id, label, sub, html, ctrl = '') => out.push({ id, label, sub, html, ctrl, own: true });
   if (sel.db) {
     // Years contributing (Jack, 2026-12-09): the same contribution and tax savings each year for n years.
-    const c = model.db.contribution, s = share('db'), n = Math.max(1, Math.min(AML.dbYears, toRet));
+    const dbCur = dbYearsOf(fd.__tax), c = model.db.contribution, s = share('db'), n = Math.max(1, Math.min(dbCur, toRet));
     const to = age ? ` to age ${age + toRet}` : ` for ${toRet} years`;
     const sub = n > 1
       ? `${money(c)} contributed each year for ${n} years by your business (${money(c * n)} in all, a deductible expense), plus the ${money(s)} a year it saves in tax (${money(s * n)}), all invested${to}.`
       : `${money(c)} contributed once this year by your business (a deductible expense), plus the ${money(s)} it saves in tax, both invested${to}.`;
     view('db', 'Owner\'s benefit plan', sub, toRet,
-      [{ label: 'Plan contribution', amount: c, n }, { label: 'Tax savings', amount: s, n }], ageLabel, rateCtrl({ dbYears: toRet }));
+      [{ label: 'Plan contribution', amount: c, n }, { label: 'Tax savings', amount: s, n }], ageLabel, rateCtrl({ dbYears: toRet, dbCur }));
   }
   const lf = sel.adv.includes('leap') && plan.res && plan.res.situation ? leapFacts(plan.res, a) : null;
   if (lf && lf.acct > 0.5) {
@@ -1229,6 +1254,7 @@ function simplifyWarning(w) {
   return w;
 }
 
+export const CARRY_FIELDS = [['charitable', 'Charitable'], ['capitalLoss', 'Capital loss'], ['nol', 'Net operating loss'], ['credit', 'Business credit']];
 function optionsHTML(built, saved, fd, { addScope = 'plan' } = {}) {
   const m = built.model;
   const field = (key, label, value, hint, kind = 'money') => `<label class="tx-field"><span>${esc(label)}</span>
@@ -1279,6 +1305,9 @@ function optionsHTML(built, saved, fd, { addScope = 'plan' } = {}) {
       html += `<label class="tx-field tx-field-sm"><span>${esc(p.label)}</span><span class="tx-input ${p.type === 'pct' ? 'tx-pct' : ''}"><input type="text" inputmode="decimal" data-tax="param:${s.id}:${p.key}:${p.type}" value="${p.type === 'pct' ? +(v * 100).toFixed(4) : v}"></span></label>`;
     }
   }
+  const cf = saved.carryforwards || {};
+  html += `<div class="tx-assume-title">Carryforwards from last year's return</div>`;
+  for (const [k, label] of CARRY_FIELDS) html += plain(`cf:${k}`, label, num(cf[k]) ? commas(cf[k]) : '', '0', '', 'tx-money');
   html += `<button type="button" class="tx-link" data-tx-reset>Reset assumptions</button></details></section>`;
   return html;
 }
@@ -1465,7 +1494,7 @@ export function renderTaxDetail(root, fdIn, _from = {}, handlers) {
   optionsEl.oninput = side.input;
   root.onchange = (e) => {
     if (side.change(e)) return;
-    if (e.target.matches('[data-tx-aml]')) { setAml(e.target); draw(); }
+    if (e.target.matches('[data-tx-aml]')) { amlChange(e.target, saved, () => { if (handlers.save) handlers.save({ ...saved }); }); draw(); }
   };
   root.onclick = (e) => {
     // no return value: `return false` would cancel checkbox clicks
@@ -1500,11 +1529,23 @@ function growthHTML(res, opts = {}) {
 // long-term capital gain (20% + 3.8% NIIT + state, at this year's income). The chart centres on when the
 // invested tax savings alone repay that recapture tax; the account is a bonus on top.
 // LEAP is modeled as a 15-year strategy: the chart and the unwind view run 15 years.
-export const AML = { years: 15, dbYears: 1, rate: 0.07, dro: 0.04, rates: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1], dros: [0, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1] };
+export const AML = { years: 15, rate: 0.07, dro: 0.04, rates: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1], dros: [0, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1] };
+/** Years the business contributes to the Owner's Benefit Plan (saved with the client; 1 = this year only). */
+export const dbYearsOf = (saved = {}) => Math.max(1, Math.round(num((saved || {}).dbYears)) || 1);
+/** A growth control changed: the return and DRO servicing are for this session; years contributing is saved. */
+function amlChange(el, saved, save) {
+  if (el.dataset.txAml === 'dbYears') {
+    const n = Math.round(+el.value);
+    if (n > 1) saved.dbYears = n; else delete saved.dbYears;
+    save();
+    return;
+  }
+  setAml(el);
+}
 function setAml(el) {
   const v = +el.value;
   if (!Number.isFinite(v)) return;
-  if (el.dataset.txAml === 'rate') AML.rate = v; else if (el.dataset.txAml === 'dbYears') AML.dbYears = v; else if (el.dataset.txAml === 'dro') AML.dro = v;
+  if (el.dataset.txAml === 'rate') AML.rate = v; else if (el.dataset.txAml === 'dro') AML.dro = v;
 }
 
 /** Extra tax if `gain` of long-term capital gain is added to the client's no-planning return. */
@@ -1716,4 +1757,112 @@ function draftsHTML(D) {
       <button type="button" class="btn btn-sm btn-primary" data-tx-draft-send>Send</button><span class="tx-draft-status"></span></div>` : ''}
     ${D.hasPlan ? '' : '<p class="tx-gsub">Select strategies to add a draft with the plan.</p>'}
     <div class="tx-draft-sheet">${cur.html}</div>`;
+}
+
+// ------------------------------------------------------------------ plan years: what a year planned
+/**
+ * The strategies in a plan with what each one involves this year (the amount to implement) and its share
+ * of the savings: [{ key, label, amount, detail, savings }]. Keys: ded, db, augusta, payroll, roth, film,
+ * charitable, leap. Used for "what was implemented" the next year.
+ */
+export function planParts(P) {
+  const { a, sel, plan, aug, pay, shares } = P;
+  const shareOf = (k) => { const s = (shares || []).find((x) => x.key === k); return s ? s.amount : 0; };
+  const costs = (plan.res && plan.res.costs) || [];
+  const costOf = (id, kind) => costs.filter((c) => c.strategy === id && c.kind === kind).reduce((t, c) => t + c.amount, 0);
+  const out = [];
+  if (sel.ded) out.push({ key: 'ded', label: FOUNDATION.ded.label, amount: (P.ctx.ded || []).reduce((t, d) => t + (+d.amount || 0), 0), detail: 'line items', savings: shareOf('ded') });
+  if (sel.db) out.push({ key: 'db', label: FOUNDATION.db.label, amount: a.model.db.contribution, detail: 'contribution', savings: shareOf('db') });
+  if (sel.augusta) out.push({ key: 'augusta', label: FOUNDATION.augusta.label, amount: plan.rent, detail: `${aug.days} days × ${money(aug.rate)}`, savings: shareOf('augusta') });
+  if (sel.payroll) out.push({ key: 'payroll', label: FOUNDATION.payroll.label, amount: pay.count * pay.wage, detail: `${pay.count} × ${money(pay.wage)}`, savings: shareOf('payroll') });
+  const advShare = shareOf('adv');
+  for (const id of sel.adv) {
+    const part = { key: id, label: ADV_LABEL[id], amount: costOf(id, 'contribution'), detail: 'contribution', savings: sel.adv.length === 1 ? advShare : null };
+    if (id === 'leap') {
+      part.account = costOf('leap', 'asset');
+      const sit = (plan.res && plan.res.situation) || {};
+      part.k1 = (sit.businessLosses || []).filter((x) => x.id === 'leap').reduce((t, x) => t + x.amount, 0)
+        + (sit.capitalLosses || []).filter((x) => x.id === 'leap-cg').reduce((t, x) => t + x.amount, 0);
+    }
+    out.push(part);
+  }
+  if (sel.adv.length > 1) out.push({ key: 'adv', label: labelOfScenario(scenarioFor(sel.adv)), amount: null, savings: advShare, combined: true });
+  if (sel.roth) out.push({ key: 'roth', label: FOUNDATION.roth.label, amount: a.model.roth.conversion, detail: 'converted', savings: shareOf('roth') });
+  return out;
+}
+
+/**
+ * A plan year's figures as they stand: plain data (plus the draft 1040s' HTML unless drafts: false). Used for
+ * last year's plan beside this one, the Plan years card, and the selection carried into the next year.
+ */
+export function yearSnapshot(fdIn, clientName = '', { drafts: withDrafts = true } = {}) {
+  const fd = withAutoDb(fdIn);
+  const a = analyze(fd);
+  if (a.income <= 0) return { income: 0, taxYear: a.taxYear, modelYear: a.model.year };
+  const P = planFor(fd);
+  const D = withDrafts ? form1040Drafts(fdIn, clientName) : null;
+  const useRec = P.mode === 'none';
+  const pick = useRec ? P.recPlan : P.plan;
+  return {
+    income: a.income,
+    taxYear: a.taxYear, modelYear: a.model.year, estimatedTables: !!a.estimatedTables,
+    filingStatus: a.model.profile.filingStatus, stateName: a.stateName,
+    mode: P.mode,
+    liability: P.plan.baseline,
+    plan: useRec ? null : { names: planNames(P.sel), sel: JSON.parse(JSON.stringify(P.sel)), dbYears: dbYearsOf(fd.__tax), savings: P.plan.savings, liability: P.plan.liability, baseline: P.plan.baseline,
+      parts: planParts(P), carryforwards: { ...((P.plan.res && P.plan.res.return && P.plan.res.return.carryforwards) || {}) } },
+    recommended: { names: planNames(P.rec), savings: P.recPlan.savings },
+    shown: { savings: pick.savings, baseline: pick.baseline },
+    lineItems: lineItemsOf(fd.__tax || {}).map((d) => ({ kind: d.kind, label: d.label, amount: d.amount, scope: d.scope })),
+    // The no-planning and with-plan drafts (the side-by-side view is built from these two, so it isn't kept).
+    drafts: D ? D.drafts.filter((d) => d.id !== 'compare').map((d) => ({ id: d.id, label: d.label, tab: d.tab || '', html: d.html })) : [],
+  };
+}
+
+/**
+ * Strategies carried from earlier plan years (confirmed as implemented on the tax page): LEAP tranches with their Asset
+ * Management LLC account today and the K-1 losses taken (what an unwind would recapture), and what was
+ * implemented each year. Empty for a client's first year.
+ */
+export function earlierYearsHTML(fd) {
+  const t = fd.__tax || {}, year = planYearOf(fd);
+  const tr = (Array.isArray(t.leapTranches) ? t.leapTranches : []).filter((x) => x && x.year < year);
+  const hist = (Array.isArray(t.history) ? t.history : []).filter((x) => x && x.year < year);
+  if (!tr.length && !hist.length) return '';
+  let html = '';
+  if (tr.length) {
+    const rows = tr.map((x) => `<div class="tx-sum tx-static"><b class="tx-sum-name">${esc(String(x.year))} tranche</b>
+        <span class="tx-sum-desc">${money(x.contribution)} contributed${x.k1 ? ` · ${money(x.k1)} K-1 losses` : ''}</span>
+        <b class="tx-sum-amt tx-neutral">${money(trancheValue(x, year, AML.rate, AML.dro))}</b><span></span></div>`).join('');
+    const acct = tr.reduce((s2, x) => s2 + trancheValue(x, year, AML.rate, AML.dro), 0), k1 = tr.reduce((s2, x) => s2 + (+x.k1 || 0), 0);
+    html += section('LEAP from earlier years', `<div class="tx-sumlist">
+        <div class="tx-sum tx-sum-head"><span>Tranche</span><span></span><span class="tx-sum-h">Account today</span><span></span></div>${rows}
+        ${tr.length > 1 ? `<div class="tx-sum tx-sum-total"><b class="tx-sum-name">Total</b><span class="tx-sum-desc">${k1 ? `${money(k1)} K-1 losses` : ''}</span><b class="tx-sum-amt tx-neutral">${money(acct)}</b><span></span></div>` : ''}</div>`);
+  }
+  if (hist.length) {
+    const years = [...new Set(hist.map((h) => h.year))].sort((a, b) => b - a);
+    html += section('Implemented in earlier years', `<div class="tx-sumlist">${years.map((y) => hist.filter((h) => h.year === y).map((h, i) => `<div class="tx-sum tx-static">
+        <b class="tx-sum-name">${i ? '' : esc(String(y))}</b><span class="tx-sum-desc">${esc(h.label)}</span><b class="tx-sum-amt tx-neutral">${money(h.amount)}</b><span></span></div>`).join('')).join('')}</div>`);
+  }
+  return html;
+}
+
+/**
+ * Every plan year of a client side by side: the tax liability without planning, the planned savings
+ * (as calculated now), and the running total.
+ * rows: [{ year, liability, savings, names }] (savings null = no plan selected). Shown only
+ * when a client has more than one year.
+ */
+export function planYearsHTML(rows, current) {
+  if (!Array.isArray(rows) || rows.length < 2) return '';
+  let total = 0;
+  const body = rows.map((r) => {
+    if (r.savings !== null && r.savings !== undefined) total += r.savings;
+    return `<div class="tx-sum tx-static${r.year === current ? ' tx-yr-cur' : ''}"><b class="tx-sum-name">${esc(String(r.year))}</b>
+      <span class="tx-sum-desc">${r.liability ? `${money(r.liability)} liability` : 'No income entered'}${r.names && r.names.length ? ` · ${esc(r.names.join(' + '))}` : r.liability ? ' · no strategies selected' : ''}</span>
+      <b class="tx-sum-amt">${r.savings === null || r.savings === undefined ? '—' : money(r.savings)}</b><span></span></div>`;
+  }).join('');
+  return section('Plan years', `<div class="tx-sumlist">
+      <div class="tx-sum tx-sum-head"><span>Year</span><span></span><span class="tx-sum-h">Planned savings</span><span></span></div>${body}
+      <div class="tx-sum tx-sum-total"><b class="tx-sum-name">Total</b><span class="tx-sum-desc"></span><b class="tx-sum-amt">${money(total)}</b><span></span></div></div>`);
 }
