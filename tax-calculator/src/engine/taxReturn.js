@@ -150,10 +150,14 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
   if (gifts) {
     for (const c of sit.charitable) L.line(c.label, c.amount, { calc: c.calc });
     if (R.charitableLimits) {
+      // This year's gifts first, then carryforwards; gifts with the same limit share it.
       let room60 = T.charitable.cashLimitPct * pos(agi), allowed = 0;
-      for (const c of sit.charitable) {
-        const lim = Math.min((c.limitPct ?? T.charitable.propertyLimitPct) * pos(agi), room60);
+      const usedAt = {};
+      for (const c of [...sit.charitable].sort((x, y) => (x.carry ? 1 : 0) - (y.carry ? 1 : 0))) {
+        const lp = c.limitPct ?? T.charitable.propertyLimitPct;
+        const lim = Math.max(0, Math.min(lp * pos(agi) - (usedAt[lp] || 0), room60));
         const a = Math.min(c.amount, lim);
+        usedAt[lp] = (usedAt[lp] || 0) + a;
         allowed += a; room60 -= a;
         if (c.amount > a) L.line(`Limited to ${pct(c.limitPct ?? T.charitable.propertyLimitPct, 0)} of AGI`, a, { calc: `${pct(c.limitPct ?? 0.3, 0)} × ${money(agi)}`, source: 'IRC §170(b)(1)' });
       }
@@ -356,7 +360,7 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
     regularTax, ordinaryTax: ord.tax, capitalGainsTax: cg.tax, amt, creditAllowed, niit, nii, charitableDeduction: charitableAllowed, gifts, seTax, addlMedicare, halfSe,
     netST, netLT, capLossDeduction, capLossCarry, allowedLoss, saltAllowed, standard, limitReduction, charitableCarry, netEarnings,
     state, totals,
-    carryforwards: { credit: creditCarry, nol: eblDisallowed, charitable: charitableCarry, capitalLoss: capLossCarry },
+    carryforwards: { credit: creditCarry, nol: eblDisallowed + (sit.nolUnused || 0), charitable: charitableCarry, capitalLoss: capLossCarry },
     ledger: ledger ? L : null,
   };
 }
