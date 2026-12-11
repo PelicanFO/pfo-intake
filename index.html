@@ -516,6 +516,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 .prev-pri.new{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--gold);}
 .p-sec-head{display:flex;align-items:center;gap:10px;padding:10px 14px 8px;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--navy);background:var(--cream);border-bottom:1px solid var(--border);}
 .p-sec-head .prev-use{margin-left:auto;text-transform:none;letter-spacing:0;}
+.p-since{display:inline-block;margin-top:3px;font-size:11px;color:var(--text-light);}
 .p-gen{margin-left:auto;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text-muted);}
 .p-sec-empty{padding:12px 14px 12px 54px;font-size:13px;color:var(--text-light);border-bottom:1px solid var(--border);}
 .prev-missing{margin:1rem 0 0;border:1px dashed var(--border);border-radius:12px;padding:.75rem 1rem;background:var(--cream);}
@@ -806,11 +807,11 @@ button.cf-tag-year:hover{border-color:var(--navy);}
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:10px;">
         <div>
           <div style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:600;color:var(--navy);letter-spacing:.01em;" id="p-client-title"></div>
+          <div style="font-size:13px;color:var(--text-muted);" id="p-year-line">Focus areas</div>
           <div style="font-size:11.5px;color:var(--text-light);margin-top:3px;letter-spacing:.03em;" id="p-saved-status"></div>
         </div>
         <div style="display:flex;gap:7px;flex-wrap:wrap;">
           <button class="btn btn-ghost btn-sm" id="back-to-form-btn">← Back to form</button>
-          <button class="btn btn-sm" id="sort-btn">↕ Sort by priority</button>
           <button class="btn btn-sm" id="skip-to-export-btn">Skip to Save &amp; Share</button>
           <button class="btn btn-gold btn-sm" id="export-btn">Build action plan →</button>
         </div>
@@ -890,7 +891,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:10px;">
         <div>
           <div style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:600;color:var(--navy);" id="plan-client-title"></div>
-          <div style="font-size:13px;color:var(--text-muted);">Client Action Plan</div>
+          <div style="font-size:13px;color:var(--text-muted);" id="plan-year-line">Client Action Plan</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <span class="plan-saved-badge" id="plan-saved-status"></span>
@@ -1003,7 +1004,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.21.1'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.21.2'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -1360,6 +1361,12 @@ async function checkLogin() {
 const ALL_VIEWS = ['home','clients','intake','tax','taxdetail','analysis','prioritizer','plan','export','followup','access'];
 let currentView = '';
 function showView(name) {
+  // Leaving a page with a client search typed in: it is back to its unfiltered list next time.
+  if (name !== currentView) {
+    const hs = document.getElementById('home-existing-search'), cs = document.getElementById('client-search');
+    if (currentView === 'home' && hs && hs.value) { hs.value = ''; if (homeClients) renderHomeExisting(); }
+    if (currentView === 'clients' && cs && cs.value) { cs.value = ''; renderClientList(); }
+  }
   ALL_VIEWS.forEach(v => {
     const el = document.getElementById('view-'+v);
     if (el) el.style.display = v===name ? '' : 'none';
@@ -1949,7 +1956,6 @@ function wireButtons() {
     if (currentClientId) openIntakeById(currentClientId, currentClientName);
     else showView('home');
   });
-  document.getElementById('sort-btn').addEventListener('click', () => { sortItems(); toast('Sorted ✓'); });
   document.getElementById('skip-to-export-btn').addEventListener('click', async () => {
     sortItems();
     await savePrioritizerAndGoToExport();
@@ -5432,9 +5438,14 @@ function renderPForm() {
   let pDragSrc = null;
   // A later year: this year's new priorities first, then the ones carried from last year (marked there).
   const later = !!(currentClientId && pClientId === currentClientId && !isFirstYear());
+  document.getElementById('p-year-line').textContent = currentClientId ? `${activeYear()} focus areas${isFirstYear() && clientYears(currentClientId).years.length > 1 ? ' (first plan year)' : ''}` : 'Focus areas';
   const nNew = later ? pItems.filter(i => !i.from).length : pItems.length;
-  if (later) pItems = [...pItems.filter(i => !i.from), ...pItems.filter(i => i.from)];
-  const sameSec = (a, b) => !later || (a < nNew) === (b < nNew);   // drag within "New" or within "Carried"
+  // Always in priority order: Critical, Optional, not yet marked, Bypass (the advisor's order kept within each),
+  // and in a later year this year's new priorities first, then the ones carried from last year.
+  const rank = {critical: 0, optional: 1, bypass: 3}, byStatus = (a, b) => (rank[a.status] ?? 2) - (rank[b.status] ?? 2);
+  pItems = later ? [...pItems.filter(i => !i.from).sort(byStatus), ...pItems.filter(i => i.from).sort(byStatus)] : [...pItems].sort(byStatus);
+  // Drag within the same section and the same priority (the list stays in priority order).
+  const sameSec = (a, b) => (!later || (a < nNew) === (b < nNew)) && (rank[pItems[a].status] ?? 2) === (rank[pItems[b].status] ?? 2);
   const secHead = html => container.insertAdjacentHTML('beforeend', `<div class="p-sec-head">${html}</div>`);
   if (later) {
     secHead(`<span>New for ${activeYear()}</span>` + (pNewGen && pNewGen.row === pCurrentId ? '<span class="p-gen">Suggesting…</span>' : `<button type="button" class="prev-use" data-p-suggest>${nNew ? 'Suggest more' : 'Suggest new'}</button>`));
@@ -5492,7 +5503,7 @@ function renderPForm() {
     row.innerHTML =
       `<div class="item-cell item-num-cell">${shownNum}</div>`+
       (split ? (later && !item.from ? '<div class="item-cell"></div>' : priorPriorityCell(item)) : '')+
-      `<div class="item-cell" style="padding-left:8px;"><div class="item-text-display" data-id="${item.id}" title="Click to edit">${esc(item.text)}</div></div>`+
+      `<div class="item-cell" style="padding-left:8px;"><div class="item-text-display" data-id="${item.id}" title="Click to edit">${esc(item.text)}</div>${later && item.from && item.since && +item.since < +item.from ? `<span class="p-since" title="On the list since ${item.since}">since ${item.since}</span>` : ''}</div>`+
       `<div class="item-cell"><div class="status-group">`+
         `<button class="chip${item.status==='critical'?' active-critical':''}" data-action="status" data-id="${item.id}" data-status="critical">Critical</button>`+
         `<button class="chip${item.status==='optional'?' active-optional':''}" data-action="status" data-id="${item.id}" data-status="optional">Optional</button>`+
@@ -6215,6 +6226,7 @@ function schedulePlanSave() {
 }
 
 function renderPlanView(loading, error) {
+  document.getElementById('plan-year-line').textContent = currentClientId ? `${activeYear()} client action plan${isFirstYear() && clientYears(currentClientId).years.length > 1 ? ' (first plan year)' : ''}` : 'Client Action Plan';
   const rg = document.getElementById('plan-regen-goals-btn');
   if (rg) rg.style.display = currentClientId && !isFirstYear() ? '' : 'none';   // later plan years only
   const container = document.getElementById('plan-content');

@@ -110,9 +110,10 @@ export function carriedPlan(plan) {
 export function carryPriorities(row, { items = true, plan = true, uid, fromYear = null } = {}) {
   const fd = (row && row.form_data) || {};
   const fresh = (list, prefix = '') => (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object').map((x) => ({ ...clone(x), id: prefix + uid() }));
-  // Only the priorities the advisor marked (critical / optional / bypass) carry, tagged with their year.
+  // Only the priorities the advisor marked (critical / optional / bypass) carry, tagged with the year they
+  // came from (from) and the year they were first on the list (since).
   const marked = (Array.isArray(row && row.items) ? row.items : []).filter((x) => x && x.status);
-  const out = { items: items ? fresh(marked, 'p').map((x) => ({ ...x, from: fromYear })) : [], ai_items: [] };
+  const out = { items: items ? fresh(marked, 'p').map((x) => ({ ...x, from: fromYear, since: x.since || x.from || fromYear })) : [], ai_items: [] };
   const pd = fd.__plan_data;
   if (plan && pd && typeof pd === 'object') {
     out.plan = {};
