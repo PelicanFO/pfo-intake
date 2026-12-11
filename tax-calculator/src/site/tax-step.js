@@ -107,7 +107,8 @@ export function taxYearOf(fd = {}) {
   const Y = planYearOf(fd), est = federalTables(Y).estimated ? ' (estimated tax tables)' : '';
   if (wants && hasCurrent) return { basis: 'current', year: Y, label: `${Y} tax year (current year)${est}`, short: `${Y} tax year${est}`, fallback: false };
   const y = Y - 1;
-  return { basis: 'prior', year: y, label: `Prior tax year (${y} income)`, short: `Prior year (${y})`, fallback: wants };
+  const e = fd.__priorIncomeEst ? ', estimated last year' : '';   // a copied year: last year's current-year estimate
+  return { basis: 'prior', year: y, label: `Prior tax year (${y} income${e})`, short: `Prior year (${y}${e ? ' est.' : ''})`, fallback: wants };
 }
 
 /** The intake with the plan year's income in the standard fields. */

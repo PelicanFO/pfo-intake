@@ -552,6 +552,9 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .tx-li-row .tx-money::before { left: 8px; font-size: 13px; }
 .tx-doc-year { font-weight: 600; color: var(--navy); }
 .tx-doc-est { font-size: 11px; font-weight: 600; color: #7a5500; background: #fef3cd; border: 1px solid rgba(180,130,0,.2); border-radius: 99px; padding: 1px 8px; cursor: help; }
+/* The pill gets its own spacing instead of the '·' separator (which sat inside the pill, against its edge). */
+.tx-doc-meta .tx-doc-est { margin: 0 3px 0 14px; }
+.tx-doc-meta .tx-doc-est::before { content: none; }
 .tx-draftbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .tx-draft-actions { display: flex; gap: 7px; flex-wrap: wrap; }
 .tx-draft-sheet { overflow-x: auto; padding-bottom: 8px; }
