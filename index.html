@@ -482,7 +482,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
   #cf-form-body.split .card{position:relative;padding-top:0;padding-left:calc(1.75rem + 280px);background:linear-gradient(to right,#e9eff5 0,#e9eff5 calc(.9rem + 268px),#c9d5e1 calc(.9rem + 268px),#c9d5e1 calc(.9rem + 270px),var(--white) calc(.9rem + 270px));}
   #cf-form-body.split .field-row-2{grid-template-columns:1fr;gap:0;}
   #cf-form-body.split .split-head{display:grid;grid-template-columns:calc(.9rem + 268px) 1fr;position:sticky;top:var(--bar-h);z-index:5;margin:0 -1.75rem 1.25rem calc(-1.75rem - 280px);background:linear-gradient(to right,#dfe7f0 0,#dfe7f0 calc(.9rem + 268px),#c9d5e1 calc(.9rem + 268px),#c9d5e1 calc(.9rem + 270px),var(--white) calc(.9rem + 270px));border-bottom:1px solid var(--border);border-radius:14px 14px 0 0;font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:600;line-height:1;}
-  .split-head span{padding:13px 1.1rem 11px;}
+  .split-head > span{padding:10px 1.1rem 9px;display:flex;align-items:center;gap:10px;min-height:44px;}
   .split-head .split-py{color:#3d5a78;}
   .split-head .split-cy{color:var(--navy);padding-left:calc(1.75rem + 10px);}
   #cf-form-body.split .form-section-header{margin-top:0;}
@@ -491,17 +491,25 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 }
 .prev-cell .prev-val{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;font-weight:500;}
 .prev-cell.lines .prev-val{display:flex;flex-direction:column;gap:3px;-webkit-line-clamp:unset;font-size:13px;}
-.prev-line:last-child{font-weight:600;padding-top:3px;border-top:1px solid #c9d5e1;}
+.prev-cell.lines .prev-line:last-child{font-weight:600;padding-top:3px;border-top:1px solid #c9d5e1;}
 .prev-cell .prev-note{font-size:11px;color:var(--text-light);white-space:nowrap;padding-top:2px;}
-.prev-cell.same .prev-val{color:#6b7f93;font-weight:400;}
 .prev-cell.empty .prev-val{color:#9aa8b6;}
-.prev-cell:not(.same) .prev-val{background:#fbf1d6;border-radius:5px;padding:0 6px;margin-left:-6px;}
-.prev-cell.lines:not(.same) .prev-val{padding:4px 6px;}
+.split-head .prev-use{margin-left:auto;font-family:'DM Sans',sans-serif;}
+.prev-nws{position:absolute;left:1.1rem;width:248px;display:flex;align-items:center;gap:6px;font-size:13px;color:#1d3a57;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.prev-nws.total{border-top:1px solid #c9d5e1;}
+.prev-nws.total b{font-weight:600;font-size:14px;}
+.prev-nws.total small,.prev-nws.extra small{font-size:11px;color:var(--text-light);font-weight:400;}
+.prev-nws.extra,.prev-nws.tiles{flex-direction:column;align-items:flex-start;justify-content:center;white-space:normal;gap:2px;}
+.prev-nws.tiles b{font-weight:600;}
+.split-same{margin-left:auto;font:400 12px 'DM Sans',sans-serif;color:#6b7f93;}
 @media(max-width:999px){
   .prev-cell{order:9;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text-muted);margin-top:6px;}
   .prev-cell.same{display:none;}
   .prev-cell::before{content:attr(data-py) ':';color:var(--text-light);flex-shrink:0;}
   #cf-form-body.split .field-group{display:flex;flex-direction:column;}
+  #cf-form-body.split .split-head{display:flex;margin:0 0 1rem;padding-bottom:.75rem;border-bottom:1px solid var(--border);font:600 15px 'DM Sans',sans-serif;color:#3d5a78;}
+  #cf-form-body.split .split-head .split-py{display:flex;align-items:center;gap:10px;flex:1;}
+  #cf-form-body.split .split-head .split-cy{display:none;}
 }
 /* Priorities: last year's rank beside each one */
 .prev-pri{display:flex;align-items:center;gap:6px;padding:0 8px;}
@@ -547,6 +555,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 .tp-head .btn{margin-left:auto;}
 .tp-year{font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:600;color:var(--navy);}
 .tp-muted{font-size:13.5px;color:var(--text-muted);}
+.tp-note{font-size:12px;margin-top:6px;}
 .tp-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:.75rem;}
 .tp-stats div,.tp-cf div{display:flex;flex-direction:column;gap:1px;}
 .tp-stats span,.tp-cf span{font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--text-light);}
@@ -994,7 +1003,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.21.0'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.21.1'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -1649,6 +1658,9 @@ function taxFormData(fd, clientId, year) {
   // A one-year client with no known creation date keeps the module's default year (as before plan years).
   const known = clientCreatedAt.has(String(clientId)) || clientYears(clientId).years.length > 1;
   if (year != null || known) out.__planYear = year ?? activeYear(clientId);
+  // A copied year whose prior-year income is last year's estimate (until the actual figures are entered).
+  const yi = yearInfoOf(clientId, out.__planYear ?? activeYear(clientId));
+  if (yi && yi.rolled && yi.rolled.incomeCarried && !yi.formComplete) out.__priorIncomeEst = true;
   return out;
 }
 // Every plan year in the summary (clients with more than one year), labelled by year.
@@ -1876,7 +1888,6 @@ function printPlan() {
     +'<div style="font-size:12px;color:#aaa;font-family:DM Sans,sans-serif;">'+today+'</div>'
     +'</div>'
     +'<div style="display:flex;gap:12px;">'+colsHtml+'</div>'
-    +(planNwStatementHTML() ? '<div style="margin-top:1.5rem;"><div style="font-size:16px;font-weight:600;color:#0f2535;margin-bottom:6px;">Financial Statement</div>'+planNwStatementHTML()+'</div>' : '')
     +'</body></html>');
   win.document.close();
   win.focus();
@@ -2199,6 +2210,14 @@ document.getElementById('split-ctl').addEventListener('click', async e => {
   renderSplitCtl();
   await redrawForSplit();
 });
+let nwPriorTimer = null;
+let lastWide = window.innerWidth >= 1000;
+window.addEventListener('resize', () => { clearTimeout(nwPriorTimer); nwPriorTimer = setTimeout(() => {
+  if (currentView !== 'intake' || !document.getElementById('cf-form-body').classList.contains('split')) { lastWide = window.innerWidth >= 1000; return; }
+  const wide = window.innerWidth >= 1000;
+  if (wide !== lastWide) { lastWide = wide; redrawForSplit(); }
+  else if (document.getElementById('nws-wrap')) placeNwPrior();
+}, 150); });
 async function redrawForSplit() {
   const y = window.scrollY;
   if (currentView === 'intake') renderCFSection();
@@ -2248,9 +2267,43 @@ function fieldDefOf(id) {
 }
 // Last year's value for this year's field (this year's prior-year income compares with last year's estimate).
 function priorKeyOf(f) { return YEAR_INCOME.includes(f.id) ? 'cy_' + f.id : f.id; }
+// Shown on the form (a follow-up whose question is closed is not); works before the page is on screen.
+function groupShown(g) {
+  for (let el = g; el && el.id !== 'cf-form-body'; el = el.parentElement) {
+    if (el.style && el.style.display === 'none') return false;
+    if (el.classList && el.classList.contains('conditional-field') && !el.classList.contains('show')) return false;
+  }
+  return !!g;
+}
+// Answers in this section that differ from last year, on the form now (one-year answers like income notes excluded).
+function priorDiffIds(fields) {
+  const P = prior && prior.fd, out = [];
+  if (!P) return out;
+  const walk = list => list.forEach(f => {
+    if (f.follow) walk(f.follow);
+    if (YEAR_ONLY_IDS.includes(f.id)) return;
+    const whole = WHOLE_TYPES[f.type];
+    if (whole) {
+      const a = whole.anchor(), g = a && (a.classList.contains('field-group') ? a : a.closest('.field-group'));
+      if (g && groupShown(g) && whole.show(P[whole.key]) && !sameAnswer(P[whole.key], currentFormData[whole.key])) out.push(f.id);
+      return;
+    }
+    if (SPECIAL_TYPES.includes(f.type)) return;
+    const a = document.getElementById('cf-' + f.id) || document.getElementById('rg-' + f.id) || document.querySelector(`[name="cf-${f.id}"]`);
+    const g = a && a.closest('.field-group');
+    const pv = P[priorKeyOf(f)];
+    if (g && groupShown(g) && priorText(f, pv) && !sameAnswer(pv, currentFormData[f.id])) out.push(f.id);
+  });
+  walk(fields);
+  return out;
+}
+const YEAR_ONLY_IDS = ['projected_income', 'income_notes', 'investment_income', 'tax_liability'];   // years.js YEAR_ONLY_KEYS
+let priorSecFields = [];
 function addPriorColumn(fields) {
   const body = document.getElementById('cf-form-body'), card = body.querySelector('.card');
+  document.querySelectorAll('.prev-nws').forEach(x => x.remove());
   body.classList.remove('split');
+  priorSecFields = fields;
   if (!card || !splitOn()) return;
   const p = priorData();
   if (!p) return;
@@ -2260,10 +2313,8 @@ function addPriorColumn(fields) {
   // The cell goes just before the answer's control, so last year's answer sits level with this year's.
   const cell = (group, f, text, same, note, control, lines) => {
     if (!group || group.querySelector(':scope > .prev-cell')) return;
-    const id = f.id;
-    const btn = !same ? `<button type="button" class="prev-use" data-prev-use="${esc(id)}" aria-label="Use the ${py} answer${f.label ? ' for ' + esc(withYears(f.label)) : ''}">Use</button>` : '';
     const val = lines && text ? text.split('\n').map(l => `<span class="prev-line">${esc(l)}</span>`).join('') : (text ? esc(text) : '—');
-    const html = `<div class="prev-cell${same ? ' same' : ''}${text ? '' : ' empty'}${lines ? ' lines' : ''}" data-py="${py}"><span class="prev-val" title="${py}: ${esc(text)}">${val}</span>${note ? `<span class="prev-note">${esc(note)}</span>` : ''}${btn}</div>`;
+    const html = `<div class="prev-cell${same ? ' same' : ''}${text ? '' : ' empty'}${lines ? ' lines' : ''}" data-py="${py}"><span class="prev-val" title="${py}: ${esc(text)}">${val}</span>${note ? `<span class="prev-note">${esc(note)}</span>` : ''}</div>`;
     let at = control;
     while (at && at.parentElement && at.parentElement !== group) at = at.parentElement;
     if (at && at.parentElement === group) at.insertAdjacentHTML('beforebegin', html);
@@ -2272,6 +2323,11 @@ function addPriorColumn(fields) {
   const walk = list => list.forEach(f => {
     if (f.follow) walk(f.follow);
     const whole = WHOLE_TYPES[f.type];
+    if (whole && f.type === 'nwsheet' && window.innerWidth >= 1000) {
+      const g = document.getElementById('nws-wrap');
+      if (g && groupShown(g)) requestAnimationFrame(placeNwPrior);
+      return;
+    }
     if (whole) {
       const anchor = whole.anchor();
       const group = anchor && (anchor.classList.contains('field-group') ? anchor : anchor.closest('.field-group'));
@@ -2286,7 +2342,48 @@ function addPriorColumn(fields) {
     cell(group, f, text, !text || sameAnswer(pv, currentFormData[f.id]), text && pk !== f.id ? py + ' est.' : '', anchor);
   });
   walk(fields);
-  card.insertAdjacentHTML('afterbegin', `<div class="split-head"><span class="split-py">${py} plan</span><span class="split-cy">${y} plan</span></div>`);
+  const copy = priorDiffIds(fields).length
+    ? `<button type="button" class="prev-use" data-prev-section title="Copy the ${py} answers in this section into ${y}">Copy ${py}</button>`
+    : `<span class="split-same">Same as ${py}</span>`;
+  card.insertAdjacentHTML('afterbegin', `<div class="split-head"><span class="split-py">${py} plan${copy}</span><span class="split-cy">${y} plan</span></div>`);
+}
+// Spreadsheet net worth side by side: last year's value and debt level with each of this year's lines
+// (matched by line, which keeps its id when a year is copied, or by section and name).
+function placeNwPrior() {
+  document.querySelectorAll('.prev-nws').forEach(x => x.remove());
+  const card = document.querySelector('#cf-form-body.split .card'), wrap = document.getElementById('nws-wrap');
+  if (!card || !wrap || !splitOn() || !prior || priorData() !== prior || !prior.fd || window.innerWidth < 1000 || !groupShown(wrap)) return;
+  const rows = (Array.isArray(prior.fd.nw_sheet) ? prior.fd.nw_sheet : []).filter(nwsRowHasData);
+  if (!rows.length) return;
+  const $ = n => '$' + Math.round(n).toLocaleString('en-US');
+  const amt = r => { const v = nwsNum(r.value), d = nwsNum(r.debt); return (v ? $(v) : '') + (d ? (v ? ' · ' : '') + 'debt ' + $(d) : '') || '—'; };
+  const key = r => r.g + '|' + normItem(r.label);
+  const top0 = card.getBoundingClientRect().top + card.clientTop;
+  const at = (el, html, cls = '', below = false) => {
+    const r = el.getBoundingClientRect();
+    card.insertAdjacentHTML('beforeend', `<div class="prev-nws${cls}" style="top:${Math.round((below ? r.bottom + 10 : r.top) - top0)}px;${below ? '' : `height:${Math.round(r.height)}px;`}">${html}</div>`);
+  };
+  const T = nwsTotals(rows), tiles = wrap.querySelector('.nws-summary');
+  if (tiles) at(tiles, `<span class="prev-line">Assets ${esc(nwsFmt(T.value))}</span><span class="prev-line">Debt ${esc(nwsFmt(T.debt))}</span><span class="prev-line"><b>Net worth ${esc(nwsFmt(T.equity))}</b></span>`, ' tiles');
+  const used = new Set();
+  nwsRows.forEach(cur => {
+    const m = rows.find(r => !used.has(r) && r.id && r.id === cur.id) || rows.find(r => !used.has(r) && key(r) === key(cur));
+    if (!m) return;
+    used.add(m);
+    const tr = wrap.querySelector(`[data-row="${cur.id}"]`)?.closest('tr');
+    if (tr) at(tr, `<span>${esc(amt(m))}</span>`);
+  });
+  const left = rows.filter(r => !used.has(r));
+  const foot = wrap.querySelector('.nws-total');
+  if (foot) at(foot, `<b>${esc(nwsFmt(T.equity))}</b><small>net worth</small>`, ' total');
+  if (left.length && foot) {
+    at(foot, `<small>Only in ${prior.year}:</small>` + left.map(r => {
+      const g = NWS_GROUPS.find(x => x.key === r.g);
+      return `<span class="prev-line">${esc((r.label || '').trim() || (g ? g.label : 'Line'))}: ${esc(amt(r))}</span>`;
+    }).join(''), ' extra', true);
+    const ex = card.querySelector('.prev-nws.extra:last-child');
+    if (ex) { const over = ex.offsetTop + ex.offsetHeight + 24 - card.clientHeight; if (over > 0) card.style.paddingBottom = `calc(1.75rem + ${over}px)`; }
+  }
 }
 function usePriorAnswer(id) {
   const P = prior && prior.fd;
@@ -2302,14 +2399,20 @@ function usePriorAnswer(id) {
     if (P[id + '_notes'] !== undefined && !currentFormData[id + '_notes']) currentFormData[id + '_notes'] = P[id + '_notes'];
   }
 }
-document.getElementById('cf-form-body').addEventListener('click', e => {
-  const one = e.target.closest('[data-prev-use]');
-  if (!one) return;
-  usePriorAnswer(one.dataset.prevUse);
+document.getElementById('cf-form-body').addEventListener('click', async e => {
+  const b = e.target.closest('[data-prev-section]');
+  if (!b || !prior) return;
+  // Worked out now (follow-ups may have opened or closed since the section was drawn).
+  const ids = priorDiffIds(priorSecFields);
+  if (!ids.length) { redrawForSplit(); return; }
+  if (!confirm(`Replace ${ids.length} answer${ids.length === 1 ? '' : 's'} in this section with the ${prior.year} answers?`)) return;
+  ids.forEach(usePriorAnswer);
   autosave();
-  redrawForSplit();
-  const el = one && (document.getElementById('cf-' + one.dataset.prevUse) || document.querySelector(`[name="cf-${one.dataset.prevUse}"]`));
-  if (el) el.focus({preventScroll: true});
+  await redrawForSplit();
+  // Copied answers can open follow-up questions: copy those too.
+  const more = priorDiffIds(priorSecFields);
+  if (more.length) { more.forEach(usePriorAnswer); ids.push(...more); autosave(); await redrawForSplit(); }
+  toast(`${ids.length} answer${ids.length === 1 ? '' : 's'} copied from ${prior.year}.`);
 });
 
 // Priorities: last year's rank and priority beside each one; last year's that aren't here can be added.
@@ -2427,16 +2530,19 @@ function renderTaxPrior() {
   const cfw = plan && plan.carryforwards ? plan.carryforwards : {};
   const cfKeys = [['charitable','Charitable'],['capitalLoss','Capital loss'],['nol','NOL'],['credit','Credit']].filter(([k]) => +cfw[k] >= 1);
   const curCf = isObj(t.carryforwards) ? t.carryforwards : {};
-  const cfSame = cfKeys.every(([k]) => Math.round(+curCf[k] || 0) === Math.round(+cfw[k]));
+  const cfSame = ['charitable','capitalLoss','nol','credit'].every(k => Math.round(+curCf[k] || 0) === Math.round(+cfw[k] || 0));
+  // Last year's ending carryforwards are firm only when every planned strategy was done as planned.
+  const allDone = parts.length > 0 && parts.every(x => imp[x.key] && imp[x.key].status === 'done');
   const selSame = plan && jsonEq(normSel(plan.sel), normSel(t.plan));
   el.innerHTML = `<div class="tp-card">
     <div class="tp-head"><div class="tp-year">${py} plan</div><button type="button" class="btn btn-xs" data-year="${py}" data-tp-open>Open ${py}</button></div>
     ${!s || !s.income ? `<div class="tp-muted">No income was entered for ${py}.</div>` : `
     <div class="tp-stats"><div><span>Tax liability</span><b>${money0(plan ? plan.liability : s.liability)}</b></div>${plan ? `<div><span>Savings</span><b class="tp-save">${money0(plan.savings)}</b></div>` : ''}</div>
-    ${parts.length ? `<div class="tp-sub">Implemented in ${py}?</div><div class="tp-list">${rows}</div>` : `<div class="tp-muted">No strategies were selected in ${py}.</div>`}
+    ${parts.length ? `<div class="tp-sub">Implemented in ${py}</div><div class="tp-list">${rows}</div>` : `<div class="tp-muted">No strategies were selected in ${py}.</div>`}
     ${plan && !selSame ? `<button type="button" class="btn btn-xs tp-btn" data-tp-sel>Use ${py} selections</button>` : ''}
-    ${cfKeys.length ? `<div class="tp-sub">Carryforwards into ${y}</div><div class="tp-cf">${cfKeys.map(([k, l]) => `<div><span>${l}</span><b>${money0(cfw[k])}</b></div>`).join('')}</div>
-      ${cfSame ? `<div class="tp-ok">In ${y} ✓</div>` : `<button type="button" class="btn btn-xs tp-btn" data-tp-cf>Use carryforwards</button>`}` : ''}`}
+    ${cfKeys.length ? `<div class="tp-sub">Carryforwards into ${y}${allDone ? '' : ' (planned)'}</div><div class="tp-cf">${cfKeys.map(([k, l]) => `<div><span>${l}</span><b>${money0(cfw[k])}</b></div>`).join('')}</div>
+      ${allDone ? '' : `<div class="tp-muted tp-note">From the ${py} plan. Confirm against the ${py} return.</div>`}
+      ${cfSame ? `<div class="tp-ok">In ${y} ✓</div>` : `<button type="button" class="btn btn-xs tp-btn" data-tp-cf>Use ${allDone ? '' : 'planned '}carryforwards</button>`}` : ''}`}
   </div>`;
 }
 const normSel = s => s ? {ded: !!s.ded, db: !!s.db, augusta: !!s.augusta, payroll: !!s.payroll, roth: !!s.roth, adv: [...(s.adv || [])].sort()} : null;
@@ -2503,11 +2609,19 @@ document.getElementById('tax-prior').addEventListener('click', async e => {
   const plan = prior && prior.tax && prior.tax.plan;
   if (e.target.closest('[data-tp-sel]') && plan) {
     // Last year's selection; the Owner's Benefit Plan follows the carry rule (only while years remain).
-    const mod = await loadTaxModule(), c = mod.carriedPlan(plan), db = !!(c && c.plan.db);
+    // Not done last year: not selected. Changed: this year's contribution is the actual amount.
+    const imp0 = isObj(yearInfoOf(currentClientId, activeYear()).implemented) ? yearInfoOf(currentClientId, activeYear()).implemented : {};
+    const mod = await loadTaxModule(), c = mod.carriedPlan(plan), dbO = imp0.db || {};
+    const db = !!(c && c.plan.db) && dbO.status !== 'not';
     const t = {...(currentFormData.__tax || {})};
     t.plan = {...clone(plan.sel), db}; t.selectMode = true;
-    if (db) { t.dbContribution = c.dbContribution; delete t.dbFromOutcome; if (c.dbYears) t.dbYears = c.dbYears; else delete t.dbYears; }
     mod.ownSelection(t);
+    if (db) {
+      const part = (plan.parts || []).find(x => x.key === 'db'), act = mod.actualAmount(part, dbO);
+      t.dbContribution = act !== null && act > 0 ? act : c.dbContribution; t.dbFromOutcome = t.dbContribution;
+      if (c.dbYears) t.dbYears = c.dbYears; else delete t.dbYears;
+      t.carried = {db: true}; t.outcomeSel = {db: true};   // still the carried commitment: Done / Changed / Not done keep updating it
+    }
     currentFormData.__tax = t; autosave(); await redrawTax();
     return;
   }
@@ -4444,7 +4558,7 @@ function wireNwSheet() {
       saveNwSheet();
     } else if (tog) {
       const nr = wrap.querySelector(`[data-notes-row="${tog.dataset.notesToggle}"]`);
-      if (nr) { nr.hidden = !nr.hidden; if (!nr.hidden) nr.querySelector('textarea').focus(); }
+      if (nr) { nr.hidden = !nr.hidden; if (!nr.hidden) nr.querySelector('textarea').focus(); placeNwPrior(); }
     }
   });
 }
@@ -4484,6 +4598,7 @@ function renderNwSheet() {
       <tfoot><tr class="nws-total"><td>Total</td>${totalCells}<td></td></tr></tfoot>
     </table></div>`;
   updateNwSheetCalcs();
+  if (document.getElementById('cf-form-body').classList.contains('split')) placeNwPrior();
 }
 
 function updateNwSheetCalcs() {
@@ -4541,13 +4656,6 @@ function buildNwStatementHTML(rows, font) {
   return html;
 }
 
-// Financial statement for the action plan (on screen + print); '' when the client used Simplified View
-function planNwStatementHTML() {
-  const fd = (currentFormData && currentFormData.nw_sheet) ? currentFormData : (pClientFormData || {});
-  if (currentNwView(fd) !== 'sheet' || !buildNwStatementHTML(fd.nw_sheet)) return '';
-  const sec = FORM_SECTIONS.find(x => x.id === 'networth');
-  return sec.fields.filter(f => f.type === 'nwsheet' || NWS_CALC_TYPES.includes(f.type)).map(f => nwsSummaryBlockWithTitle(f, fd)).join('');
-}
 
 // ── Calculated: allocation of asset types + debt ratios ──────────
 const NWS_CALC_TYPES = ['nwalloc','nwdebt'];
@@ -5216,6 +5324,8 @@ function renderAIItems() {
     const div = document.createElement('div');
     div.className = 'ai-item';
     div.draggable = true;
+    div.addEventListener('focusin', () => { div.draggable = false; });
+    div.addEventListener('focusout', () => { div.draggable = true; });
     div.innerHTML =
       `<div class="ai-rank">${idx+1}</div>`+
       `<div class="ai-content">`+
@@ -5343,6 +5453,9 @@ function renderPForm() {
     const block = document.createElement('div');
     block.className = 'item-block';
     block.draggable = true;
+    // Not draggable while typing in it: Safari otherwise mishandles the caret, selection and Backspace.
+    block.addEventListener('focusin', () => { block.draggable = false; block.style.cursor = ''; });
+    block.addEventListener('focusout', () => { block.draggable = true; block.style.cursor = 'grab'; });
     block.dataset.idx = idx;
     block.style.cursor = 'grab';
     block.style.transition = 'opacity 0.15s';
@@ -6135,9 +6248,7 @@ function renderPlanView(loading, error) {
     ? `<div style="padding:11px 16px;background:var(--red-bg);color:var(--red-s);border-radius:9px;font-size:13px;margin-bottom:1rem;display:flex;align-items:center;gap:8px;"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767L8.982 1.566zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5zm.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>AI generation failed — add items manually using the buttons below.</div>`
     : '';
 
-  const statement = planNwStatementHTML();
-  container.innerHTML = errorBanner + `<div class="plan-grid" id="plan-grid"></div><p style="font-size:11.5px;color:var(--text-light);margin-top:.75rem;text-align:center;letter-spacing:.02em;">Click any item to edit · hover to delete · assign owners on action items</p>`
-    + (statement ? `<div class="card" style="margin-top:1.25rem;"><div class="form-section-title" style="font-size:18px;margin-bottom:.5rem;">Financial statement ${currentClientId && clientYears(currentClientId).years.length > 1 ? `<span class="cf-tag cf-tag-year" style="vertical-align:middle;">${activeYear()}</span>` : ''}</div>${statement}</div>` : '');
+  container.innerHTML = errorBanner + `<div class="plan-grid" id="plan-grid"></div><p style="font-size:11.5px;color:var(--text-light);margin-top:.75rem;text-align:center;letter-spacing:.02em;">Click any item to edit · hover to delete · assign owners on action items</p>`;
 
   const grid = document.getElementById('plan-grid');
   const split = priorItemsReady();   // side by side: last year's block on the left of each
@@ -6173,13 +6284,18 @@ function renderPlanColumn(key) {
     const isAction = key === 'actions';
     const wrapper = document.createElement('div');
     wrapper.className = 'plan-item-row';
-    wrapper.draggable = true;
+    // Dragged by its handle only, so the text edits like normal text (Safari mishandles editing inside a draggable).
+    wrapper.draggable = false;
     wrapper.dataset.idx = idx;
 
     const handle = document.createElement('div');
     handle.className = 'plan-drag-handle';
     handle.innerHTML = '&#8942;&#8942;';
     handle.title = 'Drag to reorder';
+    handle.addEventListener('mousedown', () => {
+      wrapper.draggable = true;
+      document.addEventListener('mouseup', () => { wrapper.draggable = false; }, {once: true});   // released without dragging
+    });
 
     const div = document.createElement('div');
     div.className = 'plan-item' + (isAccomplished ? ' plan-item-accomplished' : '') + (isAction ? ' plan-item-owner' : '');
@@ -6218,6 +6334,7 @@ function renderPlanColumn(key) {
       e.dataTransfer.setData('text/plain', idx);
     });
     wrapper.addEventListener('dragend', () => {
+      wrapper.draggable = false;
       wrapper.classList.remove('dragging');
       body.querySelectorAll('.plan-item-row').forEach(r => r.classList.remove('drag-over'));
     });

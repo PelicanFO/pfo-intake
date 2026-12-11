@@ -227,7 +227,7 @@ suite('Plan years: tax plan selections carry into the next year', (t) => {
   t.equal(once.dbContribution, undefined, 'OBP for one year only: no amount carried');
   const nothing = rollForward(prev, { fromYear: 2026, toYear: 2027, plan: null }).answers.__tax;
   t.equal(nothing.plan, undefined, 'no plan last year: nothing selected');
-  t.equal(rollForward({ __tax: { carryforwards: { nol: 5 } } }, { fromYear: 2026, toYear: 2027 }).answers.__tax.carryforwards.nol, 5, 'carryforwards carry over');
+  t.equal(rollForward({ __tax: { carryforwards: { nol: 5 }, incomeBuffer: 0.1 } }, { fromYear: 2026, toYear: 2027 }).answers.__tax.carryforwards, undefined, 'last year\'s opening carryforwards are not copied (may be used up)');
 });
 
 suite('Plan years: a year started blank', (t) => {

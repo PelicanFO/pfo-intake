@@ -8,7 +8,7 @@
 //   - Ages go up by one (the client's, the spouse's, and children's ages when they are just numbers).
 //   - Answers that describe a single year (income notes, the legacy projected income) start empty.
 //   - Tax plan: the advisor's assumptions carry over (income buffer, fee, strategy assumptions, state rate,
-//     QBI settings, Augusta / Family Payroll settings, line items, carryforwards), and the new year is planned
+//     QBI settings, Augusta / Family Payroll settings, line items), and the new year is planned
 //     on its own current-year income. Strategies are picked by the advisor each year; the only one carried
 //     selected is the Owner's Benefit Plan while years of contributions remain (see carriedPlan).
 // Or a year can start blank (blankYear): only who the client is, and the record of earlier years' strategies.
@@ -25,7 +25,9 @@ const INCOME_AMOUNTS = YEAR_INCOME_KEYS.slice(0, 8);
 export const YEAR_ONLY_KEYS = ['projected_income', 'income_notes', 'investment_income', 'tax_liability'];
 /** Tax plan settings (form_data.__tax) that carry into the next year. */
 export const TAX_CARRY_KEYS = ['incomeBuffer', 'planningFee', 'params', 'stateRate', 'qbiType', 'qbiWages',
-  'augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'deductions', 'items', 'leapTranches', 'history', 'carryforwards'];
+  'augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'deductions', 'items', 'leapTranches', 'history'];
+// Carryforwards are not copied: last year's opening amounts may have been used up. The tax page offers the
+// amounts left at the end of last year's plan ("Use carryforwards").
 
 /** "8, 14 and 22" → "9, 15 and 23"; null when the text isn't just ages (it is then left for the advisor). */
 export function bumpAgeList(text) {
@@ -150,8 +152,7 @@ export function nextPlanYear(years, calendarYear) {
 //   - Owner's Benefit Plan: carried while years of contributions remain; "Different amount" sets this
 //     year's contribution to the actual amount. It is never selected just because it was implemented
 //     (only re-selected after "Not implemented" is changed back, when it was carried).
-//   - Roth conversion is a multi-year ladder: when implemented it is selected again, sized from the
-//     pre-tax balance left (the advisor updates that balance in Net worth).
+//   - Roth conversion: recorded; the advisor picks it again if the ladder continues.
 //   - LEAP: each year is a new, optional tranche. An implemented tranche is recorded (its contribution,
 //     Asset Management LLC account and K-1 losses) and carries forward; it is not selected again.
 //   - Film and Charitable are one-time each year: recorded, not selected again.
@@ -195,6 +196,7 @@ export function applyOutcomes(taxIn, parts, outcomes, fromYear, onlyKey = null) 
       const amt = actualAmount(by.db, o);
       if (amt !== null && dbOurs && (plan || tax.plan || {}).db) { tax.dbContribution = amt; tax.dbFromOutcome = amt; }
       else if (o.status === 'not' && dbOurs && tax.dbFromOutcome !== undefined && tax.dbContribution === tax.dbFromOutcome) { delete tax.dbContribution; delete tax.dbFromOutcome; }
+      if (o.status === 'not' && carried.db && !(plan || tax.plan || {}).db) delete tax.dbYears;   // the carried commitment ended
     }
   }
   if (plan) tax.plan = plan;

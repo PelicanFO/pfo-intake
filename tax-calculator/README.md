@@ -54,8 +54,9 @@ and Priorities. The code is in `src/site/` (`tax-step.js`, `tax-step.css`).
 - **Plan years** (`src/site/years.js`, used by `/index.html`): a client's first year keeps its answers at the
   top of `form_data`; later years are `form_data.__years[year]`, with details in `form_data.__yearInfo`. Every
   year stays editable. Starting a year (`rollForward`) copies every answer, moves last year's current-year
-  income into this year's prior-year fields, adds a year to ages, and keeps the tax assumptions, line items
-  and carryforwards. Strategies are picked by the advisor each year; `carriedPlan` keeps only the
+  income into this year's prior-year fields, adds a year to ages, and keeps the tax assumptions and line items
+  (not carryforwards: last year's opening amounts may be used up; the tax page offers the amounts left at the
+  end of last year's plan, marked "planned" until every strategy is confirmed done). Strategies are picked by the advisor each year; `carriedPlan` keeps only the
   Owner's Benefit Plan selected while years of contributions remain (`__tax.dbYears`, the "Years
   contributing" control). Marked priorities (tagged `from`) and the action plan are copied into the new
   year's row (`carryPriorities`); the priorities page then suggests a few new ones for the year. A year can
