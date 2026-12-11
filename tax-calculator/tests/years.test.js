@@ -70,6 +70,10 @@ suite('Plan years: priorities and action plan carried with new ids', (t) => {
   const c = carryPriorities(row, { uid, fromYear: 2026 });
   t.equal(c.items.length, 1, 'unmarked priorities are not carried');
   t.equal(c.items[0].from, 2026, 'carried priority tagged with its year');
+  t.equal(c.items[0].since, 2026, 'first on the list in 2026');
+  const again = carryPriorities({ items: c.items }, { uid, fromYear: 2027 });
+  t.equal(again.items[0].since, 2026, 'starting year kept when carried again');
+  t.equal(again.items[0].from, 2027, 'came from 2027');
   t.equal(c.items[0].text, 'Retire', 'item text');
   t.equal(c.items[0].status, 'critical', 'item priority kept');
   t.ok(c.items[0].id !== 'p1' && c.items[0].id.startsWith('p'), 'item gets a new id');
