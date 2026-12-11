@@ -55,10 +55,11 @@ and Priorities. The code is in `src/site/` (`tax-step.js`, `tax-step.css`).
   top of `form_data`; later years are `form_data.__years[year]`, with details in `form_data.__yearInfo`. Every
   year stays editable. Starting a year (`rollForward`) copies every answer, moves last year's current-year
   income into this year's prior-year fields, adds a year to ages, and keeps the tax assumptions, line items
-  and carryforwards. `carriedPlan` keeps last year's ongoing strategies selected: line-item deductions,
-  Augusta Rule, Family Payroll, and the Owner's Benefit Plan while years of contributions remain
-  (`__tax.dbYears`, the "Years contributing" control). Priorities and the action plan are copied into the
-  new year's row (`carryPriorities`). On the tax page the advisor confirms what was implemented last year
+  and carryforwards. Strategies are picked by the advisor each year; `carriedPlan` keeps only the
+  Owner's Benefit Plan selected while years of contributions remain (`__tax.dbYears`, the "Years
+  contributing" control). Marked priorities (tagged `from`) and the action plan are copied into the new
+  year's row (`carryPriorities`); the priorities page then suggests a few new ones for the year. A year can
+  also start blank (`blankYear`: identity answers, LEAP tranches and history only). On the tax page the advisor confirms what was implemented last year
   (`applyOutcomes`): "Not implemented" turns off a carried strategy, a different OBP amount sets this
   year's contribution, and LEAP tranches and a history are recorded. Carryforwards
   (`__tax.carryforwards`, entered under Strategy assumptions) go into the engine (`profile.carryforwards`).

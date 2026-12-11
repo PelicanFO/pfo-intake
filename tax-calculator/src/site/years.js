@@ -9,8 +9,9 @@
 //   - Answers that describe a single year (income notes, the legacy projected income) start empty.
 //   - Tax plan: the advisor's assumptions carry over (income buffer, fee, strategy assumptions, state rate,
 //     QBI settings, Augusta / Family Payroll settings, line items, carryforwards), and the new year is planned
-//     on its own current-year income. Strategies that run year after year stay selected (see carriedPlan);
-//     one-time strategies (LEAP, Film, Charitable, Roth conversion) are picked again each year.
+//     on its own current-year income. Strategies are picked by the advisor each year; the only one carried
+//     selected is the Owner's Benefit Plan while years of contributions remain (see carriedPlan).
+// Or a year can start blank (blankYear): only who the client is, and the record of earlier years' strategies.
 
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(/[^0-9.-]/g, '')); return Number.isFinite(n) ? n : 0; };
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -74,18 +75,16 @@ export function rollForward(prev, { fromYear, toYear, plan = null }) {
 }
 
 /**
- * The strategies that stay selected in the next year, from last year's plan as the page showed it
- * (plan = yearSnapshot(...).plan: { sel, parts, dbYears }; the recommended plan counts when the advisor
- * never changed it). Line-item deductions, the Augusta Rule and Family Payroll run every year. The Owner's
- * Benefit Plan stays while years of contributions remain (Years contributing > 1), at last year's amount,
- * with one year fewer left. Marked in outcomeSel so "Not implemented" on the tax page turns them off.
- * Returns the __tax keys to set, or null.
+ * What stays selected in the next year, from last year's plan as the page showed it (plan =
+ * yearSnapshot(...).plan: { sel, parts, dbYears }). Strategies are the advisor's pick each year, so only a
+ * commitment that spans years carries: the Owner's Benefit Plan while years of contributions remain
+ * (Years contributing > 1), at last year's amount, with one year fewer left. Marked in outcomeSel so
+ * "Not implemented" on the tax page turns it off. Returns the __tax keys to set, or null.
  */
 export function carriedPlan(plan) {
   const s = plan && plan.sel;
   if (!s) return null;
   const on = {};
-  for (const k of ['ded', 'augusta', 'payroll']) if (s[k]) on[k] = true;
   const out = {};
   const years = Math.max(1, Math.round(num(plan.dbYears)) || 1);
   const db = (plan.parts || []).find((p) => p.key === 'db');
@@ -106,16 +105,35 @@ export function carriedPlan(plan) {
  * Priorities and the action plan carried into a new year's row: the same items (their status and notes
  * kept), with fresh ids so the two years' rows never share an id.
  */
-export function carryPriorities(row, { items = true, plan = true, uid } = {}) {
+export function carryPriorities(row, { items = true, plan = true, uid, fromYear = null } = {}) {
   const fd = (row && row.form_data) || {};
   const fresh = (list, prefix = '') => (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object').map((x) => ({ ...clone(x), id: prefix + uid() }));
-  const out = { items: items ? fresh(row && row.items, 'p') : [], ai_items: items ? clone((row && row.ai_items) || []) : [] };
+  // Only the priorities the advisor marked (critical / optional / bypass) carry, tagged with their year.
+  const marked = (Array.isArray(row && row.items) ? row.items : []).filter((x) => x && x.status);
+  const out = { items: items ? fresh(marked, 'p').map((x) => ({ ...x, from: fromYear })) : [], ai_items: [] };
   const pd = fd.__plan_data;
   if (plan && pd && typeof pd === 'object') {
     out.plan = {};
     for (const k of ['goals', 'friction', 'actions', 'accomplished']) out.plan[k] = fresh(pd[k]);
   }
   return out;
+}
+
+/** Answers kept when a year starts blank: who the client is (ages move up a year). */
+export const IDENTITY_KEYS = ['fname', 'lname', 'email', 'phone', 'advisor_name', 'advisor_email', 'age', 'state', 'filing_status', 'marital',
+  'spouse_name', 'spouse_age', 'spouse_email', 'spouse_phone', 'children', 'children_count', 'children_ages'];
+/** A year started blank: identity answers and the record of earlier years' strategies (LEAP tranches, history). */
+export function blankYear(prev, { fromYear, toYear }) {
+  const full = rollForward(prev, { fromYear, toYear });
+  const out = {};
+  for (const k of IDENTITY_KEYS) if (full.answers[k] !== undefined) out[k] = full.answers[k];
+  const t = (prev && prev.__tax) || {}, tax = {};
+  for (const k of ['leapTranches', 'history']) if (t[k] !== undefined) tax[k] = clone(t[k]);
+  tax.selectMode = true;   // nothing selected until the advisor picks (never the legacy recommended plan)
+  tax.taxYear = 'current';
+  tax.incomeBuffer = 0.1;
+  out.__tax = tax;
+  return { answers: out, notes: { from: fromYear, to: toYear, blank: true, ages: full.notes.ages.filter((k) => IDENTITY_KEYS.includes(k)), kept: full.notes.kept.filter((k) => IDENTITY_KEYS.includes(k)) } };
 }
 
 /** The years a client can start next: the year after its latest, up to next calendar year. */
@@ -127,9 +145,8 @@ export function nextPlanYear(years, calendarYear) {
 // ------------------------------------------------------------------ what was implemented last year
 // The advisor confirms each strategy in last year's plan: 'done' (as planned), 'changed' (a different
 // amount), or 'not'. Nothing is assumed from the plan alone. Then, in the new year:
-//   - Augusta Rule and Family Payroll repeat every year: they stay selected (carriedPlan), and an
-//     implemented one is selected again if it had been turned off. "Not implemented" turns off a selection
-//     that was carried or made by an answer, never one the advisor made.
+//   - Answers never select a strategy (the advisor does). "Not implemented" turns off only a selection
+//     that was carried (the Owner's Benefit Plan), never one the advisor made.
 //   - Owner's Benefit Plan: carried while years of contributions remain; "Different amount" sets this
 //     year's contribution to the actual amount. It is never selected just because it was implemented
 //     (only re-selected after "Not implemented" is changed back, when it was carried).
@@ -172,7 +189,7 @@ export function applyOutcomes(taxIn, parts, outcomes, fromYear, onlyKey = null) 
     const on = o.status === 'done' || (o.status === 'changed' && actualAmount(by[k], o) !== null);
     const edit = () => { if (!plan) { plan = { ded: false, db: false, augusta: false, payroll: false, roth: false, adv: [], ...(tax.plan || {}) }; plan.adv = Array.isArray(plan.adv) ? [...plan.adv] : []; } return plan; };
     const cur = (plan || tax.plan || {})[k];
-    if (on) { if (!cur && (k !== 'db' || carried.db)) { sel[k] = true; edit()[k] = true; } }
+    if (on) { if (!cur && k === 'db' && carried.db) { sel[k] = true; edit()[k] = true; } }
     else if (o.status === 'not' && sel[k]) { edit()[k] = false; delete sel[k]; }
     if (k === 'db') {
       const amt = actualAmount(by.db, o);
