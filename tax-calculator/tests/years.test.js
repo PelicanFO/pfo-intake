@@ -1,6 +1,6 @@
 // Plan years: rolling a client into the next year, and tax tables by year.
 import { suite } from './harness.js';
-import { rollForward, carriedPlan, carryPriorities, nextPlanYear, bumpAgeList, applyOutcomes, suggestedCarryforwards, actualAmount, trancheValue } from '../src/site/years.js';
+import { rollForward, blankYear, carriedPlan, carryPriorities, nextPlanYear, bumpAgeList, applyOutcomes, suggestedCarryforwards, actualAmount, trancheValue } from '../src/site/years.js';
 import { analyze, taxYearOf, planYearOf, ownSelection } from '../src/site/tax-step.js';
 import { computeReturn, emptySituation } from '../src/engine/taxReturn.js';
 import { ALL_ON } from '../src/engine/rules.js';
@@ -66,7 +66,10 @@ suite('Plan years: priorities and action plan carried with new ids', (t) => {
   const uid = () => `u${++n}`;
   const row = { items: [{ id: 'p1', text: 'Retire', status: 'critical', notes: 'n' }], ai_items: [{ title: 'Retire' }],
     form_data: { __plan_data: { goals: [{ id: 'g1', text: 'G' }], friction: [], actions: [{ id: 'a1', text: 'A', owner: 'PFO' }], accomplished: [] } } };
-  const c = carryPriorities(row, { uid });
+  row.items.push({ id: 'p2', text: 'Unmarked', status: null });
+  const c = carryPriorities(row, { uid, fromYear: 2026 });
+  t.equal(c.items.length, 1, 'unmarked priorities are not carried');
+  t.equal(c.items[0].from, 2026, 'carried priority tagged with its year');
   t.equal(c.items[0].text, 'Retire', 'item text');
   t.equal(c.items[0].status, 'critical', 'item priority kept');
   t.ok(c.items[0].id !== 'p1' && c.items[0].id.startsWith('p'), 'item gets a new id');
@@ -143,15 +146,13 @@ suite('Plan years: what was implemented last year shapes the new year', (t) => {
   t.equal(actualAmount(parts[0], undefined), null, 'not answered: nothing assumed');
   const out = { db: { status: 'changed', amount: 180000 }, augusta: { status: 'not' }, leap: { status: 'done' }, roth: { status: 'done' } };
   const tax = applyOutcomes({ selectMode: true }, parts, out, 2026);
-  t.ok(!tax.plan.db, 'OBP implemented but not carried: not selected just for that');
+  t.ok(!(tax.plan && tax.plan.db), 'OBP implemented but not carried: not selected just for that');
   t.equal(tax.dbContribution, undefined, 'OBP not carried: no contribution set');
   // Carried (Years contributing > 1 last year): "Different amount" sets this year's contribution.
   const carriedTax = applyOutcomes(carriedPlan({ sel: { db: true }, parts, dbYears: 3 }), parts, out, 2026, 'db');
   t.equal(carriedTax.plan.db, true, 'OBP carried: stays selected');
   t.equal(carriedTax.dbContribution, 180000, 'OBP carried: contribution = the actual amount');
-  t.equal(tax.plan.augusta, false, 'Augusta not implemented: not selected');
-  t.equal(tax.plan.roth, true, 'Roth ladder continues');
-  t.equal(tax.plan.adv.length, 0, 'LEAP is not selected again (new tranche is optional)');
+  t.equal(tax.plan, undefined, 'answers never select strategies (the advisor picks them)');
   t.equal(tax.leapTranches.length, 1, 'LEAP tranche recorded');
   t.equal(tax.leapTranches[0].account, 60000, 'tranche account');
   t.equal(tax.history.length, 3, 'history lists the implemented strategies only');
@@ -201,9 +202,9 @@ suite('Plan years: answers never override the advisor\'s own choices', (t) => {
   t.equal(not.dbContribution, 80000, 'not implemented: the advisor\'s own amount kept');
   t.equal(not.plan.db, true, 'not implemented: the advisor\'s own selection kept');
   // A carried strategy the advisor re-picks is theirs: "Not implemented" leaves it.
-  const re = carriedPlan({ sel: { augusta: true }, parts, dbYears: 1 });
-  ownSelection(re, 'augusta');
-  t.equal(applyOutcomes(re, parts, { augusta: { status: 'not' } }, 2026, 'augusta').plan.augusta, true, 're-picked by the advisor: kept');
+  const re = carriedPlan({ sel: { db: true }, parts, dbYears: 3 });
+  ownSelection(re, 'db');
+  t.equal(applyOutcomes(re, parts, { db: { status: 'not' } }, 2026, 'db').plan.db, true, 're-picked by the advisor: kept');
 });
 
 suite('Plan years: tax plan selections carry into the next year', (t) => {
@@ -214,19 +215,30 @@ suite('Plan years: tax plan selections carry into the next year', (t) => {
   t.equal(tax.plan.db, true, 'OBP with years left: selected');
   t.equal(tax.dbContribution, 120000, 'OBP: last year\'s contribution');
   t.equal(tax.dbYears, 2, 'OBP: one year fewer left');
-  t.equal(tax.plan.augusta, true, 'Augusta Rule carried');
+  t.equal(tax.plan.augusta, false, 'Augusta Rule: the advisor picks it each year');
   t.equal(tax.plan.roth, false, 'Roth conversion picked again each year');
   t.equal(tax.plan.adv.length, 0, 'LEAP not carried (new optional tranche)');
-  t.equal(tax.outcomeSel.db && tax.outcomeSel.augusta, true, 'carried strategies can be turned off by "Not implemented"');
+  t.equal(tax.outcomeSel.db, true, 'the carried OBP can be turned off by "Not implemented"');
   const last = rollForward(prev, { fromYear: 2026, toYear: 2027, plan: { ...plan, dbYears: 2 } }).answers.__tax;
   t.equal(last.plan.db, true, 'OBP in its last year: selected');
   t.equal(last.dbYears, undefined, 'OBP last year: no years left after it');
   const once = rollForward(prev, { fromYear: 2026, toYear: 2027, plan: { ...plan, dbYears: 1 } }).answers.__tax;
-  t.equal(once.plan.db, false, 'OBP for one year only: not carried');
+  t.equal(once.plan, undefined, 'OBP for one year only: nothing selected');
   t.equal(once.dbContribution, undefined, 'OBP for one year only: no amount carried');
   const nothing = rollForward(prev, { fromYear: 2026, toYear: 2027, plan: null }).answers.__tax;
   t.equal(nothing.plan, undefined, 'no plan last year: nothing selected');
   t.equal(rollForward({ __tax: { carryforwards: { nol: 5 } } }, { fromYear: 2026, toYear: 2027 }).answers.__tax.carryforwards.nol, 5, 'carryforwards carry over');
+});
+
+suite('Plan years: a year started blank', (t) => {
+  const b = blankYear({ fname: 'A', age: '50', w2_income: '1', nw_real_estate: '5', __tax: { plan: { db: true }, leapTranches: [{ year: 2026 }], selectMode: true } }, { fromYear: 2026, toYear: 2027 }).answers;
+  t.equal(b.fname, 'A', 'identity kept');
+  t.equal(b.age, '51', 'age moves up');
+  t.equal(b.nw_real_estate, undefined, 'other answers blank');
+  t.equal(b.__tax.plan, undefined, 'no strategies selected');
+  t.equal(b.__tax.leapTranches.length, 1, 'earlier LEAP tranches kept');
+  const legacy = blankYear({ fname: 'B', __tax: {} }, { fromYear: 2026, toYear: 2027 }).answers;
+  t.equal(legacy.__tax.selectMode, true, 'older client started blank: nothing auto-selected');
 });
 
 suite('Plan years: an NOL not used this year carries on', (t) => {

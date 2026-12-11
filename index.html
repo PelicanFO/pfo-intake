@@ -429,7 +429,7 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 .flow-step:disabled{cursor:not-allowed;opacity:.45;}
 .flow-sep{flex:1 1 10px;min-width:10px;height:1px;background:var(--border);}
 /* Plan years: the year control beside the client steps, and the notice under them */
-.client-bar{display:flex;align-items:stretch;gap:8px;margin:-.75rem 0 1.5rem;}
+.client-bar{display:flex;align-items:stretch;gap:8px;margin:-1.4rem 0 .85rem;padding:.65rem 0;position:sticky;top:0;z-index:260;background:var(--cream);}
 .client-bar .flow-stepper{margin:0;flex:1;min-width:0;}
 .year-ctl{position:relative;flex-shrink:0;}
 .year-btn{height:100%;min-height:42px;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 14px;border:1px solid var(--border);border-radius:12px;background:var(--white);font-family:'DM Sans',sans-serif;font-size:12px;color:var(--text-muted);cursor:pointer;transition:border-color .12s,background .12s;}
@@ -445,8 +445,13 @@ select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%
 .year-item.current{font-weight:600;color:var(--navy);}
 .year-item .year-check{margin-left:auto;color:var(--navy);font-size:12px;}
 .year-menu hr{border:none;border-top:1px solid var(--border);margin:6px 4px;}
-.year-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-.75rem 0 1.25rem;padding:9px 10px 9px 14px;border-radius:10px;font-size:13px;line-height:1.4;background:var(--white);border:1px solid var(--border);color:var(--text);}
+.year-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 1.25rem;padding:9px 10px 9px 14px;border-radius:10px;font-size:13px;line-height:1.4;background:var(--white);border:1px solid var(--border);color:var(--text);}
 .year-note .btn{margin-left:auto;}
+.ym-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-top:8px;border:1px solid var(--border);border-radius:10px;cursor:pointer;}
+.ym-opt:has(input:checked){border-color:var(--navy);background:var(--cream);}
+.ym-opt input{width:auto;margin-top:3px;accent-color:var(--navy);}
+.ym-opt b{display:block;font-weight:600;color:var(--navy);font-size:14px;}
+.ym-opt small{display:block;font-size:12.5px;color:var(--text-muted);line-height:1.4;margin-top:2px;}
 .home-tabs{display:flex;gap:6px;justify-content:center;margin-bottom:1rem;flex-wrap:wrap;}
 #home-existing-list{max-height:min(420px,52vh);overflow-y:auto;margin:0 -6px;padding:0 6px;overscroll-behavior:contain;}
 .home-client-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--border);}
@@ -472,22 +477,28 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 .prev-st.st-optional{background:var(--grey-row);color:var(--text-muted);}
 .prev-st.st-bypass{background:var(--red-row);color:var(--red-s);}
 .split-head{display:none;}
+/* Intake side by side: last year in a tinted column on the left, level with each answer */
 @media(min-width:1000px){
-  #cf-form-body.split .card{position:relative;padding-left:calc(1.75rem + 268px);background:linear-gradient(to right,var(--cream) 0,var(--cream) calc(.9rem + 256px),var(--border) calc(.9rem + 256px),var(--border) calc(.9rem + 257px),var(--white) calc(.9rem + 257px));}
+  #cf-form-body.split .card{position:relative;padding-top:0;padding-left:calc(1.75rem + 280px);background:linear-gradient(to right,#e9eff5 0,#e9eff5 calc(.9rem + 268px),#c9d5e1 calc(.9rem + 268px),#c9d5e1 calc(.9rem + 270px),var(--white) calc(.9rem + 270px));}
   #cf-form-body.split .field-row-2{grid-template-columns:1fr;gap:0;}
-  #cf-form-body.split .split-head{display:flex;position:absolute;top:.7rem;left:0;right:0;pointer-events:none;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-light);}
-  .split-head .split-py{position:absolute;left:1.1rem;width:236px;display:flex;align-items:center;gap:8px;pointer-events:auto;}
-  .split-head .split-py .prev-use{margin-left:auto;text-transform:none;letter-spacing:0;}
-  .split-head .split-cy{position:absolute;left:calc(1.75rem + 268px);}
-  .prev-cell{position:absolute;left:1.1rem;width:236px;margin-top:-1px;display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.45;color:var(--navy);}
+  #cf-form-body.split .split-head{display:grid;grid-template-columns:calc(.9rem + 268px) 1fr;position:sticky;top:var(--bar-h);z-index:5;margin:0 -1.75rem 1.25rem calc(-1.75rem - 280px);background:linear-gradient(to right,#dfe7f0 0,#dfe7f0 calc(.9rem + 268px),#c9d5e1 calc(.9rem + 268px),#c9d5e1 calc(.9rem + 270px),var(--white) calc(.9rem + 270px));border-bottom:1px solid var(--border);border-radius:14px 14px 0 0;font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:600;line-height:1;}
+  .split-head span{padding:13px 1.1rem 11px;}
+  .split-head .split-py{color:#3d5a78;}
+  .split-head .split-cy{color:var(--navy);padding-left:calc(1.75rem + 10px);}
+  #cf-form-body.split .form-section-header{margin-top:0;}
+  .prev-cell{position:absolute;left:1.1rem;width:248px;display:flex;align-items:flex-start;gap:6px;padding-top:11px;font-size:14px;line-height:1.45;color:#1d3a57;}
+  .prev-cell.lines{padding-top:2px;}
 }
 .prev-cell .prev-val{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;font-weight:500;}
-.prev-cell .prev-note{font-size:11px;color:var(--text-light);white-space:nowrap;padding-top:1px;}
-.prev-cell.same .prev-val{color:var(--text-light);font-weight:400;}
-.prev-cell.empty .prev-val{color:var(--text-light);}
-.prev-cell:not(.same) .prev-val{background:#fbf3dc;border-radius:5px;padding:0 5px;margin-left:-5px;}
+.prev-cell.lines .prev-val{display:flex;flex-direction:column;gap:3px;-webkit-line-clamp:unset;font-size:13px;}
+.prev-line:last-child{font-weight:600;padding-top:3px;border-top:1px solid #c9d5e1;}
+.prev-cell .prev-note{font-size:11px;color:var(--text-light);white-space:nowrap;padding-top:2px;}
+.prev-cell.same .prev-val{color:#6b7f93;font-weight:400;}
+.prev-cell.empty .prev-val{color:#9aa8b6;}
+.prev-cell:not(.same) .prev-val{background:#fbf1d6;border-radius:5px;padding:0 6px;margin-left:-6px;}
+.prev-cell.lines:not(.same) .prev-val{padding:4px 6px;}
 @media(max-width:999px){
-  .prev-cell{order:9;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text-muted);margin-top:5px;}
+  .prev-cell{order:9;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text-muted);margin-top:6px;}
   .prev-cell.same{display:none;}
   .prev-cell::before{content:attr(data-py) ':';color:var(--text-light);flex-shrink:0;}
   #cf-form-body.split .field-group{display:flex;flex-direction:column;}
@@ -495,6 +506,10 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 /* Priorities: last year's rank beside each one */
 .prev-pri{display:flex;align-items:center;gap:6px;padding:0 8px;}
 .prev-pri.new{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--gold);}
+.p-sec-head{display:flex;align-items:center;gap:10px;padding:10px 14px 8px;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--navy);background:var(--cream);border-bottom:1px solid var(--border);}
+.p-sec-head .prev-use{margin-left:auto;text-transform:none;letter-spacing:0;}
+.p-gen{margin-left:auto;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text-muted);}
+.p-sec-empty{padding:12px 14px 12px 54px;font-size:13px;color:var(--text-light);border-bottom:1px solid var(--border);}
 .prev-missing{margin:1rem 0 0;border:1px dashed var(--border);border-radius:12px;padding:.75rem 1rem;background:var(--cream);}
 .prev-missing-head{font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-light);margin-bottom:.4rem;}
 .prev-missing-row{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13.5px;border-top:1px solid var(--border);}
@@ -516,36 +531,44 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 .pp-here{color:var(--green);font-size:12px;}
 .plan-prev-empty{font-size:13px;color:var(--text-light);padding:6px 4px;}
 /* Tax plan: last year's plan on the left */
-.tax-split.split{display:grid;grid-template-columns:272px minmax(0,1fr);gap:1.25rem;align-items:start;}
+.tax-split.split{display:grid;grid-template-columns:280px minmax(0,1fr);gap:1.25rem;align-items:start;}
 .tax-prior{display:none;}
-.tax-split.split .tax-prior{display:block;position:sticky;top:1rem;}
+.tax-split.split .tax-prior{display:block;position:sticky;top:calc(var(--bar-h) + .75rem);}
+/* Sticky parts of the tax pages sit below the sticky client bar */
+:root{--bar-h:64px;}
+#view-taxdetail .tx-detail-bar{top:var(--bar-h);}
+@media(min-width:1001px){
+  #view-tax .tx-aside{top:calc(var(--bar-h) + .75rem);max-height:calc(100vh - var(--bar-h) - 1.5rem);}
+  #view-taxdetail .tx-aside{top:calc(var(--bar-h) + 68px);max-height:calc(100vh - var(--bar-h) - 80px);}
+}
+@media(max-width:700px){:root{--bar-h:112px;}}
 .tp-card{background:var(--cream);border:1px solid var(--border);border-radius:14px;padding:1rem 1.1rem;}
 .tp-head{display:flex;align-items:center;gap:8px;margin-bottom:.6rem;}
 .tp-head .btn{margin-left:auto;}
 .tp-year{font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:600;color:var(--navy);}
-.tp-muted{font-size:13px;color:var(--text-muted);}
+.tp-muted{font-size:13.5px;color:var(--text-muted);}
 .tp-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:.75rem;}
 .tp-stats div,.tp-cf div{display:flex;flex-direction:column;gap:1px;}
-.tp-stats span,.tp-cf span{font-size:10.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--text-light);}
-.tp-stats b{font-size:16px;color:var(--navy);font-weight:600;}
+.tp-stats span,.tp-cf span{font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--text-light);}
+.tp-stats b{font-size:17px;color:var(--navy);font-weight:600;}
 .tp-stats .tp-save{color:var(--green);}
-.tp-sub{font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-light);margin:.9rem 0 .35rem;padding-top:.75rem;border-top:1px solid var(--border);}
+.tp-sub{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-light);margin:.9rem 0 .35rem;padding-top:.75rem;border-top:1px solid var(--border);}
 .tp-row{padding:7px 0;border-top:1px solid rgba(15,37,53,.06);}
 .tp-row:first-child{border-top:none;}
-.tp-name{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:5px;}
+.tp-name{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-bottom:5px;}
 .tp-name b{font-weight:500;color:var(--navy);}
 .tp-name span{color:var(--text-muted);white-space:nowrap;}
 .tp-segs{display:flex;gap:3px;}
-.tp-seg{flex:1;border:1px solid var(--border);background:var(--white);border-radius:7px;padding:3px 0;font:500 11.5px 'DM Sans',sans-serif;color:var(--text-muted);cursor:pointer;}
+.tp-seg{flex:1;border:1px solid var(--border);background:var(--white);border-radius:7px;padding:5px 0;font:500 12.5px 'DM Sans',sans-serif;color:var(--text-muted);cursor:pointer;}
 .tp-seg:hover:not(.active){border-color:rgba(15,37,53,.3);}
 .tp-seg.active{background:var(--navy);border-color:var(--navy);color:#fff;}
 .tp-amt{margin-top:6px;}
-.tp-amt input{padding:6px 10px 6px 22px;font-size:13px;}
+.tp-amt input{padding:7px 10px 7px 22px;font-size:14px;}
 .tp-btn{margin-top:.6rem;width:100%;}
-.tp-cf{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px;}
+.tp-cf{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:14px;}
 .tp-cf b{font-weight:600;color:var(--navy);}
 .tp-ok{font-size:12px;color:var(--green);margin-top:.5rem;}
-@media(max-width:1250px){.tax-split.split{grid-template-columns:1fr;}.tax-split.split .tax-prior{position:static;order:2;}}
+@media(max-width:1180px){.tax-split.split{grid-template-columns:1fr;}.tax-split.split .tax-prior{position:static;order:2;}}
 @media(max-width:1100px){.split-ctl button{padding:0 8px;}}
 @media(max-width:700px){.client-bar{margin:0 0 1.25rem 42px;flex-wrap:wrap;}.split-ctl{height:38px;}}
 .beta-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:99px;font-size:9.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#7a5500;background:#fef3cd;border:1px solid rgba(180,130,0,.2);vertical-align:middle;line-height:1.5;}
@@ -863,6 +886,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <span class="plan-saved-badge" id="plan-saved-status"></span>
           <button class="btn btn-ghost btn-sm" id="back-to-prioritizer-btn">← Back to priorities</button>
+          <button class="btn btn-sm" id="plan-regen-goals-btn" title="Suggest new Goals &amp; Dreams from this year's answers">↻ New goals &amp; dreams</button>
           <button class="btn btn-sm" id="plan-print-btn">
             <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 8a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z"/><path d="M5 1a2 2 0 0 0-2 2v2H2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1v1a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-1h1a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1V3a2 2 0 0 0-2-2H5zM4 3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2H4V3zm1 5a2 2 0 0 0-2 2v1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v-1a2 2 0 0 0-2-2H5zm7 2v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1z"/></svg>
             Print
@@ -970,7 +994,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.20.1'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.21.0'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -1332,6 +1356,7 @@ function showView(name) {
     if (el) el.style.display = v===name ? '' : 'none';
   });
   currentView = name;
+  if (name !== 'tax') { if (sidebarAutoCollapsed) document.getElementById('shell').classList.remove('collapsed'); sidebarAutoCollapsed = false; sidebarUserChose = false; }
   renderFlowStepper();
   document.getElementById('nav-home').classList.toggle('active', name==='home');
   document.getElementById('nav-clients').classList.toggle('active', name==='clients');
@@ -1859,7 +1884,7 @@ function printPlan() {
 }
 
 function wireButtons() {
-  document.getElementById('collapse-btn').addEventListener('click', () => document.getElementById('shell').classList.toggle('collapsed'));
+  document.getElementById('collapse-btn').addEventListener('click', () => { sidebarAutoCollapsed = false; if (currentView === 'tax') sidebarUserChose = true; document.getElementById('shell').classList.toggle('collapsed'); });
 
   // Gate
   document.getElementById('gate-login-btn').addEventListener('click', checkLogin);
@@ -1871,6 +1896,7 @@ function wireButtons() {
   document.getElementById('export-csv-btn').addEventListener('click', exportAllToXLSX);
 
   document.getElementById('home-start-btn').addEventListener('click', startSession);
+  document.getElementById('plan-regen-goals-btn').addEventListener('click', regenerateGoals);
   document.getElementById('home-tab-new').addEventListener('click', () => setHomeTab('new'));
   document.getElementById('home-tab-existing').addEventListener('click', () => setHomeTab('existing'));
   document.getElementById('home-existing-search').addEventListener('input', renderHomeExisting);
@@ -2072,6 +2098,7 @@ function closeYearModal(ok) {
   const m = document.getElementById('year-modal');
   const checks = {};
   m.querySelectorAll('input[type=checkbox][name]').forEach(c => { checks[c.name] = c.checked; });
+  const r0 = m.querySelector('input[name="ym-start"]:checked'); if (r0) checks.start = r0.value;
   m.classList.remove('open');
   const r = yearModalResolve; yearModalResolve = null;
   if (yearModalReturn && yearModalReturn.isConnected && yearModalReturn.focus) yearModalReturn.focus();
@@ -2195,11 +2222,17 @@ const sameAnswer = (a, b) => jsonEq(a ?? '', b ?? '') || (typeof a !== 'object' 
 // Intake: each answer's row gets last year's answer on the left, at the same height.
 const YEAR_INCOME = ['w2_income','business_income','st_cap_gains','lt_cap_gains','interest_income','qualified_dividends','nonqualified_dividends','other_income','federal_tax_liability','state_tax_liability'];
 const WHOLE_TYPES = {
-  nwsheet: {key: 'nw_sheet', anchor: () => document.getElementById('nws-wrap'), show: v => {
+  nwsheet: {key: 'nw_sheet', anchor: () => document.getElementById('nws-wrap'), lines: true, show: v => {
     const rows = Array.isArray(v) ? v.filter(nwsRowHasData) : [];
     if (!rows.length) return '';
-    const t = nwsTotals(rows);
-    return `${rows.length} line${rows.length === 1 ? '' : 's'} · net worth $${Math.round(t.equity).toLocaleString('en-US')}`;
+    const $ = n => '$' + Math.round(n).toLocaleString('en-US');
+    const out = rows.map(r => {
+      const g = NWS_GROUPS.find(x => x.key === r.g), label = (r.label || '').trim() || (g ? g.label : 'Line');
+      const val = nwsNum(r.value), debt = nwsNum(r.debt);
+      return `${label}: ${val ? $(val) : ''}${debt ? (val ? ' · ' : '') + 'debt ' + $(debt) : ''}${!val && !debt ? '—' : ''}`;
+    });
+    out.push(`Net worth: ${$(nwsTotals(rows).equity)}`);
+    return out.join('\n');
   }, also: ['net_worth']},
   multibizblock: {key: 'multi_business_list', anchor: () => document.getElementById('multibiz-wrap'), show: v => Array.isArray(v) ? v.filter(x => x && x.name).map(x => x.name).join(', ') : ''},
   advisorcheck: {key: 'advisory_relationships', anchor: () => document.getElementById('advisor-check-list'), show: v => Array.isArray(v) ? v.map(x => x && typeof x === 'object' ? x.name : x).filter(Boolean).join(', ') : ''},
@@ -2224,13 +2257,17 @@ function addPriorColumn(fields) {
   if (!p.fd) { loadPrior().then(r => { if (r && currentView === 'intake') redrawForSplit(); }); return; }
   const P = p.fd, py = p.year, y = activeYear();
   body.classList.add('split');
-  let diffs = 0;
-  const cell = (group, f, text, same, note) => {
+  // The cell goes just before the answer's control, so last year's answer sits level with this year's.
+  const cell = (group, f, text, same, note, control, lines) => {
     if (!group || group.querySelector(':scope > .prev-cell')) return;
     const id = f.id;
     const btn = !same ? `<button type="button" class="prev-use" data-prev-use="${esc(id)}" aria-label="Use the ${py} answer${f.label ? ' for ' + esc(withYears(f.label)) : ''}">Use</button>` : '';
-    if (!same && group.offsetParent !== null) diffs++;   // hidden follow-ups aren't counted in "Use all"
-    group.insertAdjacentHTML('afterbegin', `<div class="prev-cell${same ? ' same' : ''}${text ? '' : ' empty'}" data-py="${py}"><span class="prev-val" title="${py}: ${esc(text)}">${text ? esc(text) : '—'}</span>${note ? `<span class="prev-note">${esc(note)}</span>` : ''}${btn}</div>`);
+    const val = lines && text ? text.split('\n').map(l => `<span class="prev-line">${esc(l)}</span>`).join('') : (text ? esc(text) : '—');
+    const html = `<div class="prev-cell${same ? ' same' : ''}${text ? '' : ' empty'}${lines ? ' lines' : ''}" data-py="${py}"><span class="prev-val" title="${py}: ${esc(text)}">${val}</span>${note ? `<span class="prev-note">${esc(note)}</span>` : ''}${btn}</div>`;
+    let at = control;
+    while (at && at.parentElement && at.parentElement !== group) at = at.parentElement;
+    if (at && at.parentElement === group) at.insertAdjacentHTML('beforebegin', html);
+    else group.insertAdjacentHTML('afterbegin', html);
   };
   const walk = list => list.forEach(f => {
     if (f.follow) walk(f.follow);
@@ -2238,7 +2275,7 @@ function addPriorColumn(fields) {
     if (whole) {
       const anchor = whole.anchor();
       const group = anchor && (anchor.classList.contains('field-group') ? anchor : anchor.closest('.field-group'));
-      if (group && group.style.display !== 'none') cell(group, {id: f.id, label: f.label}, whole.show(P[whole.key]), sameAnswer(P[whole.key], currentFormData[whole.key]) || !whole.show(P[whole.key]));
+      if (group && group.style.display !== 'none') cell(group, {id: f.id, label: f.label}, whole.show(P[whole.key]), sameAnswer(P[whole.key], currentFormData[whole.key]) || !whole.show(P[whole.key]), '', anchor === group ? null : anchor, whole.lines);
       return;
     }
     if (SPECIAL_TYPES.includes(f.type)) return;
@@ -2246,10 +2283,10 @@ function addPriorColumn(fields) {
     const group = anchor && anchor.closest('.field-group');
     if (!group) return;
     const pk = priorKeyOf(f), pv = P[pk], text = priorText(f, pv);
-    cell(group, f, text, !text || sameAnswer(pv, currentFormData[f.id]), text && pk !== f.id ? py + ' est.' : '');
+    cell(group, f, text, !text || sameAnswer(pv, currentFormData[f.id]), text && pk !== f.id ? py + ' est.' : '', anchor);
   });
   walk(fields);
-  card.insertAdjacentHTML('afterbegin', `<div class="split-head"><span class="split-py">${py}${diffs ? `<button type="button" class="prev-use" data-prev-all>Use all ${diffs}</button>` : ''}</span><span class="split-cy">${y}</span></div>`);
+  card.insertAdjacentHTML('afterbegin', `<div class="split-head"><span class="split-py">${py} plan</span><span class="split-cy">${y} plan</span></div>`);
 }
 function usePriorAnswer(id) {
   const P = prior && prior.fd;
@@ -2266,14 +2303,9 @@ function usePriorAnswer(id) {
   }
 }
 document.getElementById('cf-form-body').addEventListener('click', e => {
-  const one = e.target.closest('[data-prev-use]'), all = e.target.closest('[data-prev-all]');
-  if (!one && !all) return;
-  if (one) usePriorAnswer(one.dataset.prevUse);
-  else {
-    const ids = [...document.querySelectorAll('#cf-form-body [data-prev-use]')].filter(b => b.offsetParent !== null).map(b => b.dataset.prevUse);
-    if (!confirm(`Replace ${ids.length} answer${ids.length === 1 ? '' : 's'} in this section with the ${prior.year} answers?`)) return;
-    ids.forEach(usePriorAnswer);
-  }
+  const one = e.target.closest('[data-prev-use]');
+  if (!one) return;
+  usePriorAnswer(one.dataset.prevUse);
   autosave();
   redrawForSplit();
   const el = one && (document.getElementById('cf-' + one.dataset.prevUse) || document.querySelector(`[name="cf-${one.dataset.prevUse}"]`));
@@ -2309,9 +2341,35 @@ document.getElementById('p-items-container').addEventListener('click', e => {
   if (!b) return;
   const src = priorItemsOf(prior)[+b.dataset.prevItem];
   if (!src) return;
-  pItems.push({...clone(src), id: 'p' + uid()});
+  pItems.push({...clone(src), id: 'p' + uid(), from: prior.year});
   renderPForm(); autosavePrioritizer();
 });
+document.getElementById('p-items-container').addEventListener('click', e => {
+  if (e.target.closest('[data-p-suggest]')) { if (pNewGen) toast('Still suggesting for another client — try again in a moment.'); else generateNewYearItems(currentClientId, activeYear()); }
+});
+// A later year's own priorities: a few new ones from what changed, never repeating what's on the list.
+let pNewGen = null;   // {row} while suggesting
+const newGenTried = new Set();   // rows already suggested for automatically this session (no retry loop on failure)
+async function generateNewYearItems(clientId, y) {
+  if (pNewGen || !pCurrentId) return;
+  const row0 = pCurrentId;
+  newGenTried.add(row0);
+  pNewGen = {row: row0}; renderPForm();
+  try {
+    const prompt = buildPrompt(currentFormData, {newYear: y, existing: pItems.map(i => i.text)});
+    const res = await fetch(PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:1500,messages:[{role:'user',content:prompt}]})});
+    const data = await res.json();
+    const match = (data.content?.[0]?.text || '').match(/\[[\s\S]*\]/);
+    if (!match) throw new Error('No JSON');
+    if (String(currentClientId) !== String(clientId) || activeYear(clientId) !== y || pCurrentId !== row0) return;   // moved on
+    const have = new Set(pItems.map(i => normItem(i.text)));
+    const fresh = JSON.parse(match[0]).filter(i => i && i.title && !MEETING2_TERMS.test((i.title||'') + ' ' + (i.rationale||'')) && !have.has(normItem(i.title)))
+      .map(i => ({id: 'p' + uid(), text: i.title, status: null, notes: ''}));
+    pItems = [...pItems.filter(i => !i.from), ...fresh, ...pItems.filter(i => i.from)];
+    await saveIntake(row0, {items: pItems, form_data: {__newItemsFor: y}});
+  } catch(e) { console.error('new priorities failed:', e); toast('Could not suggest new priorities — try again.'); }
+  finally { pNewGen = null; if (currentView === 'prioritizer') renderPForm(); }
+}
 
 // Action plan: last year's block beside each of this year's.
 function priorPlanColumn(col) {
@@ -2337,11 +2395,16 @@ document.getElementById('plan-content').addEventListener('click', e => {
 
 // Tax plan: last year's plan on the left, and what was implemented (asked, never assumed).
 const money0 = n => '$' + Math.round(+n || 0).toLocaleString('en-US');
+let sidebarAutoCollapsed = false, sidebarUserChose = false;   // the advisor's own toggle wins until they leave the tax page
 function renderTaxPrior() {
   const el = document.getElementById('tax-prior'), wrap = document.getElementById('tax-split');
   if (!el) return;
   const on = splitOn() && taxStepView && taxStepView.view === 'plan';
   wrap.classList.toggle('split', !!on);
+  // Room for three columns: fold the navigation sidebar away on smaller screens (back when leaving the tax page).
+  const shell = document.getElementById('shell');
+  if (on && !sidebarUserChose && window.innerWidth < 1600 && !shell.classList.contains('collapsed')) { shell.classList.add('collapsed'); sidebarAutoCollapsed = true; }
+  else if (!on && sidebarAutoCollapsed) { shell.classList.remove('collapsed'); sidebarAutoCollapsed = false; }
   if (!on) { el.innerHTML = ''; return; }
   const p = priorData();
   if (!p || !p.taxLoaded) {
@@ -2505,15 +2568,18 @@ async function confirmStartYear(id, year, name) {
   if (years.includes(year)) { await openClientYear(id, name || rec.client_name, year); return; }
   const from = years[years.length - 1];
   if (year !== from + 1) return;
+  const opt = (v, title, sub, on) => `<label class="ym-opt"><input type="radio" name="ym-start" value="${v}"${on ? ' checked' : ''}/><span><b>${title}</b><small>${sub}</small></span></label>`;
   const res = await yearModal({
     title: `Start the ${year} plan`,
-    body: `<p>${esc(name || rec.client_name || 'This client')}'s ${year} plan starts as a copy of ${from}: the form, priorities, action plan and ongoing tax strategies. You'll see ${from} beside ${year} to update what changed.</p>`,
+    body: `<p>${esc(name || rec.client_name || 'This client')}'s ${year} plan:</p>`
+      + opt('copy', `Copy ${from}`, `The form, marked priorities and the action plan. You'll see ${from} beside ${year} to update what changed.`, true)
+      + opt('blank', 'Start blank', `Only names, contact details, family, state and filing status. ${from} stays beside ${year} to copy from.`, false),
     ok: `Start ${year} plan`,
   });
   if (!res) return;
-  await startPlanYear(id, year, {name: name || rec.client_name || ''});
+  await startPlanYear(id, year, {name: name || rec.client_name || '', blank: res.start === 'blank'});
 }
-async function startPlanYear(id, year, {name}) {
+async function startPlanYear(id, year, {name, blank = false}) {
   if (String(currentClientId) === String(id)) await flushStageSaves();
   let mod;
   try { mod = await loadTaxModule(); } catch(e) { toast('Could not start the new year (the page did not finish loading). Reload and try again.'); return; }
@@ -2531,7 +2597,8 @@ async function startPlanYear(id, year, {name}) {
     if (years.includes(year)) return null;              // already started (e.g. in another window)
     from = years[years.length - 1];
     if (year !== from + 1) return null;
-    const {answers, notes} = mod.rollForward(yearAnswers(recLike, from), {fromYear: from, toYear: year, plan: from === from0 ? plan0 : null});
+    const {answers, notes} = blank ? mod.blankYear(yearAnswers(recLike, from), {fromYear: from, toYear: year})
+      : mod.rollForward(yearAnswers(recLike, from), {fromYear: from, toYear: year, plan: from === from0 ? plan0 : null});
     const info = isObj(fd.__yearInfo) ? {...fd.__yearInfo} : {};
     info.origin = origin;
     info[year] = {startedAt: Date.now(), startedBy: staffName || '', from, rolled: notes};
@@ -2539,11 +2606,11 @@ async function startPlanYear(id, year, {name}) {
   }, fd => isObj(fd.__years) && isObj(fd.__years[year]) && isObj(fd.__yearInfo) && isObj(fd.__yearInfo[year]));
   if (r === false) return;
   // Priorities and the action plan, carried into the new year's own row.
-  if (r === 'saved' && from) {
+  if (r === 'saved' && from && !blank) {
     try {
       const [src, existing] = await Promise.all([getIntakeForClient(id, from), getIntakeForClient(id, year)]);
       if (src && !existing) {
-        const c = mod.carryPriorities(src, {uid});
+        const c = mod.carryPriorities(src, {uid, fromYear: from});
         const rec = await dbGet(TBL_CLIENTS, id);
         const fd = stripYearKeys(yearAnswers(rec, year)); PLAN_KEYS_OWNED_ELSEWHERE.forEach(k => delete fd[k]);
         fd.__year = year;
@@ -2552,7 +2619,7 @@ async function startPlanYear(id, year, {name}) {
       }
     } catch(e) { console.error('carry priorities failed:', e); toast('The ' + year + ' plan started, but the priorities could not be carried forward.'); }
   }
-  if (r === 'saved') { toast(year + ' plan started from ' + from + '.'); try { localStorage.setItem(SPLIT_KEY, '1'); } catch(e) {} }
+  if (r === 'saved') { toast(blank ? year + ' plan started blank.' : year + ' plan started from ' + from + '.'); try { localStorage.setItem(SPLIT_KEY, '1'); } catch(e) {} }
   cfSection = 0;
   await openClientYear(id, name, year, 'intake');
 }
@@ -3842,6 +3909,12 @@ async function saveIntakeNow(id, mine, extra) {
   if (otherWindow) toast('This client was also updated in another window — both sets of changes were kept.');
   return payload;
 }
+// How many focus areas to ask for: fewer for a sparse form, more for a detailed one; a later year adds a few.
+function focusCountFor(fd, opts = {}) {
+  if (opts.newYear) return '2–4 new';
+  const answered = Object.entries(fd || {}).filter(([k, v]) => !k.startsWith('__') && v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && !v.length)).length;
+  return answered < 25 ? '4–6' : answered < 55 ? '5–8' : '7–10';
+}
 // Priority items keep their ids across loads, so two windows can merge them item by item.
 function stableItems(list) {
   const seen = new Set();
@@ -4813,10 +4886,31 @@ async function goDirectToPrioritizer(clientId) {
     }
     renderPForm(); showView('prioritizer');
     updatePlanBtnLabel();
-    // Do NOT regenerate AI — preserve what has already been reviewed and prioritized
+    // Do NOT regenerate AI — preserve what has already been reviewed and prioritized. A later year that
+    // started from last year's priorities gets a few new ones for this year, once.
+    const y = activeYear(clientId);
+    if (!isFirstYear(clientId, y)) {
+      // Years started before carried priorities were tagged: tag the ones that match last year's list.
+      if (!pItems.some(i => i.from)) {
+        const p = await loadPrior({row: true});
+        if (p && p.row && String(currentClientId) === String(clientId) && pCurrentId === existing.id) {
+          const was = new Set((p.row.items || []).map(i => normItem(i.text)));
+          let n = 0;
+          pItems.forEach(i => { if (was.has(normItem(i.text))) { i.from = p.year; n++; } });
+          if (n) renderPForm();
+        }
+      }
+      const still = String(currentClientId) === String(clientId) && pCurrentId === existing.id;
+      if (still && pItems.some(i => i.from) && !(existing.form_data && existing.form_data.__newItemsFor === y) && !newGenTried.has(existing.id)) generateNewYearItems(clientId, y);
+    }
   } else {
-    // No saved intake — generate AI for the first time
+    // No saved priorities — generate them. A later year may already have a row with a carried action plan.
     pItems = []; pCurrentId = null; pClientFormData = currentFormData;
+    if (existing) {
+      trackIntake(existing); pCurrentId = existing.id;
+      const sp = existing.form_data && existing.form_data.__plan_data;
+      if (sp && (sp.goals?.length || sp.friction?.length || sp.actions?.length)) planData = sp;
+    }
     document.getElementById('p-client-title').textContent = currentClientName;
     document.getElementById('p-responses-body').innerHTML = buildResponsesHTML(pClientFormData);
     pResponsesOpen = false;
@@ -4960,7 +5054,7 @@ async function openPrioritiesById(clientId) {
   await goDirectToPrioritizer(clientId);
 }
 
-function buildPrompt(fd) {
+function buildPrompt(fd, opts = {}) {
   const yn = v => v || 'N/A';
   const arr = v => Array.isArray(v) ? (v.join(', ') || 'None') : (v || 'N/A');
   const cur = v => { const n = parseFloat(String(v||'').replace(/[^0-9.-]/g,'')); return n ? '$'+n.toLocaleString() : 'N/A'; };
@@ -5048,17 +5142,22 @@ Additional info: ${yn(fd.additional_info)}`;
   return `${profile}
 
 ---
-You are a senior advisor at Pelican Family Office. This tool exists to help advisors quickly identify what matters MOST to each client before their first meeting — enabling a deeply personalized, high-trust experience. Your job is to generate a prioritized list of 8–15 specific focus areas for this client.
-
+You are a senior advisor at Pelican Family Office. This tool exists to help advisors quickly identify what matters MOST to each client before their first meeting — enabling a deeply personalized, high-trust experience. Your job is to generate a prioritized list of ${focusCountFor(fd, opts)} specific focus areas for this client. Fewer, sharper items beat a long list: only include what genuinely matters for this client.
+${opts.newYear ? `
+THIS IS THE CLIENT'S ${opts.newYear} PLAN YEAR. These focus areas are already on the list (carried from last year or added by the advisor):
+${(opts.existing || []).map(t => '- ' + t).join('\n') || '- (none)'}
+Generate only NEW focus areas for ${opts.newYear}: driven by what is new or changed this year (compare the current-year answers with the prior year, life events, new goals or concerns). Do not repeat, rephrase or overlap any item above. If little has changed, return fewer items.
+` : ''}
 CRITICAL RULES:
 1. READ ALL THE DATA. Every number, gap, concern, and stated goal above must inform your output.
 2. CENTER THE CLIENT'S OWN WORDS. The "Goals & Concerns" section contains what the client said in their own words — treat those as ground truth about what matters most to them. Your focus areas should visibly connect to those stated priorities.
-3. BE HYPER-SPECIFIC. Do not write generic titles. Reference their actual situation — income level, specific gaps, stated concerns, business type, estate, goals, life stage. "Tax Strategy Review" is too vague. "Tax Minimization Strategy — $${fd.effective_tax_rate_display ? fd.effective_tax_rate_display : 'high'} effective rate with no advanced strategies implemented" is correct.
+3. SPECIFIC BUT CONCISE TITLES. Each title names the client's actual situation in as few words as it takes — usually 3–8 words. Add a detail (a number, an age, a date) only when it makes the item clearer; put the rest in the rationale. "Tax Strategy Review" is too vague; "Reduce ${fd.effective_tax_rate_display ? fd.effective_tax_rate_display : 'high'} effective tax rate" or "Update will (last revised ${fd.will_last_updated || '2009'})" is right.
+3b. NO REDUNDANCY. Every focus area must be distinct: merge items that overlap (e.g. one retirement item, not three).
 4. KEEP IT BALANCED. Cover the client's whole picture (cash flow, retirement, investments, risk/insurance, estate, business, tax) in proportion to their data and stated goals. At most 3 tax-related items. Do NOT name specific tax strategies, products or programs (e.g. film, solar, LEAP, leveraged charitable gifts, DB plans) or quote estimated tax savings; specific strategies are reviewed in a later meeting.
 4b. ONLY INCLUDE WHAT APPLIES. No real estate → no cost segregation. Not a business owner → no business items. Young client with small estate → no estate tax flag.
 4c. COMPARE THE YEARS. When current-year income is entered, compare it with the prior year: flag key changes (income up or down sharply, new or ended business income, a large capital gain, a liquidity event) and the new planning needs they create this year. Ground these in the current year; use the prior year as the baseline.
 5. COVER THE REAL GAPS. Outdated will → flag it. High effective tax rate with no strategies → top priority. Life insurance not reviewed in years → flag it. Dissatisfied advisors → flag it. Disability gap visible from their income and stated coverage → flag it.
-6. FOR BUSINESS OWNERS: include 3–6 business-specific priorities based on actual numbers (revenue, profit, exit timeline, key person risk, employee benefits, buy-sell, tax strategy).
+6. FOR BUSINESS OWNERS: include 1–4 business-specific priorities based on actual numbers (revenue, profit, exit timeline, key person risk, employee benefits, buy-sell, tax strategy).
 7. CONNECT TO LIFE GOALS. Where possible, frame priorities in terms of what they enable for the client (e.g., "Retirement Readiness — gap between current trajectory and stated goal to retire at age ${fd.retirement_target_age || 'target'}").
 8. RATIONALE: one sentence, 15 words max, citing a specific data point or the client's own words.
 9. ORDER by urgency and impact for THIS specific client.
@@ -5139,7 +5238,7 @@ function editAITitle(idx, el) {
   const cur = aiItems[idx].title;
   const inp = document.createElement('input');
   inp.className = 'ai-edit-input'; inp.value = cur;
-  el.replaceWith(inp); inp.focus(); inp.select();
+  el.replaceWith(inp); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
   const save = ()=>{ aiItems[idx].title = inp.value||cur; renderAIItems(); saveAIItems(currentClientId); };
   inp.addEventListener('blur', save);
   inp.addEventListener('keydown', e=>{ if(e.key==='Enter') save(); if(e.key==='Escape'){aiItems[idx].title=cur;renderAIItems();} });
@@ -5221,8 +5320,20 @@ function renderPForm() {
   const container = document.getElementById('p-items-container');
   container.innerHTML = '';
   let pDragSrc = null;
+  // A later year: this year's new priorities first, then the ones carried from last year (marked there).
+  const later = !!(currentClientId && pClientId === currentClientId && !isFirstYear());
+  const nNew = later ? pItems.filter(i => !i.from).length : pItems.length;
+  if (later) pItems = [...pItems.filter(i => !i.from), ...pItems.filter(i => i.from)];
+  const sameSec = (a, b) => !later || (a < nNew) === (b < nNew);   // drag within "New" or within "Carried"
+  const secHead = html => container.insertAdjacentHTML('beforeend', `<div class="p-sec-head">${html}</div>`);
+  if (later) {
+    secHead(`<span>New for ${activeYear()}</span>` + (pNewGen && pNewGen.row === pCurrentId ? '<span class="p-gen">Suggesting…</span>' : `<button type="button" class="prev-use" data-p-suggest>${nNew ? 'Suggest more' : 'Suggest new'}</button>`));
+    if (!nNew && !pNewGen) container.insertAdjacentHTML('beforeend', '<div class="p-sec-empty">None yet.</div>');
+  }
 
   pItems.forEach((item, idx) => {
+    if (later && idx === nNew) secHead(`<span>Carried from ${item.from}</span>`);
+    const shownNum = later && idx >= nNew ? idx - nNew + 1 : idx + 1;
     const sc = item.status ? 'status-'+item.status : 'status-none';
     // Map status to its background color so the block container is fully colored — no gap
     const statusBg = item.status === 'critical' ? 'var(--green-row)'
@@ -5247,12 +5358,12 @@ function renderPForm() {
     block.addEventListener('dragover', e => {
       e.preventDefault();
       container.querySelectorAll('.item-block').forEach(b => b.style.borderTop = '');
-      if (pDragSrc !== null && pDragSrc !== idx) block.style.borderTop = '2px solid var(--gold)';
+      if (pDragSrc !== null && pDragSrc !== idx && sameSec(pDragSrc, idx)) block.style.borderTop = '2px solid var(--gold)';
     });
     block.addEventListener('dragleave', () => { block.style.borderTop = ''; });
     block.addEventListener('drop', e => {
       e.preventDefault(); block.style.borderTop = '';
-      if (pDragSrc !== null && pDragSrc !== idx) {
+      if (pDragSrc !== null && pDragSrc !== idx && sameSec(pDragSrc, idx)) {
         const moved = pItems.splice(pDragSrc,1)[0]; pItems.splice(idx,0,moved);
         renderPForm(); autosavePrioritizer();
       }
@@ -5266,8 +5377,8 @@ function renderPForm() {
     const progressCellHtml = ''; // progress tracking removed
 
     row.innerHTML =
-      `<div class="item-cell item-num-cell">${idx+1}</div>`+
-      (split ? priorPriorityCell(item) : '')+
+      `<div class="item-cell item-num-cell">${shownNum}</div>`+
+      (split ? (later && !item.from ? '<div class="item-cell"></div>' : priorPriorityCell(item)) : '')+
       `<div class="item-cell" style="padding-left:8px;"><div class="item-text-display" data-id="${item.id}" title="Click to edit">${esc(item.text)}</div></div>`+
       `<div class="item-cell"><div class="status-group">`+
         `<button class="chip${item.status==='critical'?' active-critical':''}" data-action="status" data-id="${item.id}" data-status="critical">Critical</button>`+
@@ -5281,7 +5392,7 @@ function renderPForm() {
     row.querySelector('.item-text-display').addEventListener('click', function() {
       const it = pItems.find(x => x.id === item.id); if (!it) return;
       const inp = document.createElement('input'); inp.className = 'item-text-edit'; inp.value = it.text;
-      this.replaceWith(inp); inp.focus(); inp.select();
+      this.replaceWith(inp); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);   // caret at the end, nothing selected
       const save = () => { it.text = inp.value || it.text; renderPForm(); autosavePrioritizer(); };
       inp.addEventListener('blur', save);
       inp.addEventListener('keydown', e => { if(e.key==='Enter') save(); if(e.key==='Escape') renderPForm(); });
@@ -5889,6 +6000,27 @@ async function generatePlanWithAI() {
   }
 }
 
+// Goals & Dreams again, for this year (the other blocks are left as they are).
+async function regenerateGoals() {
+  const btn = document.getElementById('plan-regen-goals-btn');
+  if (!pCurrentId || btn.disabled) return;
+  if ((planData.goals || []).length && !confirm(`Replace the Goals & Dreams with new suggestions for ${activeYear()}?`)) return;
+  const cid0 = currentClientId, y0 = activeYear(), row0 = pCurrentId;
+  btn.disabled = true; btn.textContent = 'Suggesting…';
+  try {
+    const res = await fetch(PROXY_URL, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({model:'claude-sonnet-4-6', max_tokens:2000, messages:[{role:'user', content: buildPlanPrompt()}]})});
+    const data = await res.json();
+    const match = (data.content?.[0]?.text || '').match(/\{[\s\S]*\}/);
+    if (!match) throw new Error('No JSON');
+    const goals = keepMeeting1Items(JSON.parse(match[0]).goals);
+    if (String(currentClientId) !== String(cid0) || activeYear() !== y0 || pCurrentId !== row0 || !goals.length) return;
+    planData.goals = goals.map(t => ({id: uid(), text: t}));
+    await savePlanData();
+    if (currentView === 'plan') renderPlanView(false);
+  } catch(e) { console.error('goals failed:', e); toast('Could not suggest new goals — try again.'); }
+  finally { btn.disabled = false; btn.innerHTML = '↻ New goals &amp; dreams'; }
+}
+
 function buildPlanPrompt() {
   const fd = pClientFormData || currentFormData || {};
   const critItems = pItems.filter(i => i.status === 'critical').map((i,n) => `${n+1}. ${i.text}`).join('\n');
@@ -5970,6 +6102,8 @@ function schedulePlanSave() {
 }
 
 function renderPlanView(loading, error) {
+  const rg = document.getElementById('plan-regen-goals-btn');
+  if (rg) rg.style.display = currentClientId && !isFirstYear() ? '' : 'none';   // later plan years only
   const container = document.getElementById('plan-content');
 
   if (loading) {
@@ -6003,7 +6137,7 @@ function renderPlanView(loading, error) {
 
   const statement = planNwStatementHTML();
   container.innerHTML = errorBanner + `<div class="plan-grid" id="plan-grid"></div><p style="font-size:11.5px;color:var(--text-light);margin-top:.75rem;text-align:center;letter-spacing:.02em;">Click any item to edit · hover to delete · assign owners on action items</p>`
-    + (statement ? `<div class="card" style="margin-top:1.25rem;"><div class="form-section-title" style="font-size:18px;margin-bottom:.5rem;">Financial statement</div>${statement}</div>` : '');
+    + (statement ? `<div class="card" style="margin-top:1.25rem;"><div class="form-section-title" style="font-size:18px;margin-bottom:.5rem;">Financial statement ${currentClientId && clientYears(currentClientId).years.length > 1 ? `<span class="cf-tag cf-tag-year" style="vertical-align:middle;">${activeYear()}</span>` : ''}</div>${statement}</div>` : '');
 
   const grid = document.getElementById('plan-grid');
   const split = priorItemsReady();   // side by side: last year's block on the left of each
