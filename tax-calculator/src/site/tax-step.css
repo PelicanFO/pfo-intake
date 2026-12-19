@@ -524,6 +524,11 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .tx-wf-track .wf-pos { background: #9db8cc; }
 .tx-wf-track .wf-neg { background: #d9a79b; }
 .tx-wf-track .wf-net { background: var(--green); }
+.tx-wf-group { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #6b7280); margin-top: 10px; }
+.tx-wf-group:first-child { margin-top: 0; }
+.tx-wf-sub { font-weight: 600; }
+.tx-wf-sub > span { font-weight: 600; color: var(--navy); }
+.tx-wf-track .wf-subt { background: var(--navy); opacity: .75; }
 .tx-wf-total { border-top: 1px solid var(--border); padding-top: 6px; font-weight: 600; }
 .tx-wf-total > span { font-weight: 600; color: var(--navy); }
 .tx-wf-row b.up { color: var(--green); }
@@ -600,3 +605,10 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 /* Plan years */
 .tx-sum-amt.tx-neutral { color: var(--navy); }
 .tx-yr-cur .tx-sum-name { color: var(--navy); }
+
+/* Strategy comparison (v1.22.0) */
+.tx-cmp thead th, .tx-cmp td { white-space: nowrap; }
+.tx-cmp tbody th { min-width: 150px; }
+.tx-cmp .tx-cmp-total, .tx-cmp tbody td:last-child { background: var(--cream-dark, #f6f1e7); }
+.tx-cmp tr.tx-cmp-strong th, .tx-cmp tr.tx-cmp-strong td { font-weight: 600; color: var(--navy); }
+@media (max-width: 560px) { .tx-cmp thead th:nth-child(4), .tx-cmp tbody td:nth-child(4) { display: table-cell; } }

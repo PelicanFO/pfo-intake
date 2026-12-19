@@ -30,7 +30,34 @@ export const BLOCKS = [
   { id: 'dbRoth', label: 'With DB plan + Roth conversion', short: 'DB + Roth', description: 'Same strategies with a defined benefit plan contribution and a Roth conversion in the same year, compared with neither (and paying tax on IRA withdrawals later).' },
 ];
 
-const ITEM_KIND_NAME = { w2: 'W-2 income', options: 'Stock option income', bizIncome: 'Business income', stcg: 'Short-term capital gain', ltcg: 'Long-term capital gain', interest: 'Interest', qdiv: 'Qualified dividends', odiv: 'Non-qualified dividends', other: 'Other income', itemized: 'Itemized deduction', capitalLoss: 'Capital loss', credit: 'Tax credit' };
+// Form 1040 line items (v1.22.0): facts from the client's return, each placed on its own 1040 line.
+// type: income (ordinary income), ssa (Social Security, taxable part worked out below), adjust (Schedule 1
+// adjustment, lowers ordinary income), itemized (Schedule A), charity (cash gift, 60%-of-AGI limit),
+// credit (line 19 / Schedule 3; childCredit phases out above $400k MFJ / $200k otherwise).
+export const RETURN_KINDS = {
+  ira: { name: 'IRA distribution (taxable)', type: 'income', line: '4b' },
+  pension: { name: 'Pension / annuity (taxable)', type: 'income', line: '5b' },
+  ssa: { name: 'Social Security benefits', type: 'ssa', line: '6b' },
+  stateRefund: { name: 'Taxable state tax refund', type: 'income', line: 's1-1' },
+  alimony: { name: 'Alimony received (pre-2019 divorce)', type: 'income', line: 's1-2a' },
+  unemployment: { name: 'Unemployment compensation', type: 'income', line: 's1-7' },
+  gambling: { name: 'Gambling winnings', type: 'income', line: 's1-8b' },
+  educator: { name: 'Educator expenses', type: 'adjust', line: 's1-11', cap: 300 },
+  hsa: { name: 'HSA deduction', type: 'adjust', line: 's1-13' },
+  sep: { name: 'SEP / SIMPLE / solo 401(k) contribution', type: 'adjust', line: 's1-16' },
+  seHealth: { name: 'Self-employed health insurance', type: 'adjust', line: 's1-17' },
+  alimonyPaid: { name: 'Alimony paid (pre-2019 divorce)', type: 'adjust', line: 's1-19a' },
+  iraDed: { name: 'Traditional IRA deduction', type: 'adjust', line: 's1-20' },
+  studentLoan: { name: 'Student loan interest', type: 'adjust', line: 's1-21', cap: 2500 },
+  mortgage: { name: 'Mortgage interest', type: 'itemized', line: 'a-8a' },
+  charityCash: { name: 'Charitable gifts (cash)', type: 'charity', line: 'a-11' },
+  childCredit: { name: 'Child tax credit', type: 'credit', line: '19', phaseout: true },
+  foreignCredit: { name: 'Foreign tax credit', type: 'credit', line: 's3-1' },
+  energyCredit: { name: 'Residential clean energy credit', type: 'credit', line: 's3-5a' },
+};
+const RETURN_NAMES = Object.fromEntries(Object.entries(RETURN_KINDS).map(([k, v]) => [k, v.name]));
+
+const ITEM_KIND_NAME = { ...RETURN_NAMES, w2: 'W-2 income', options: 'Stock option income', bizIncome: 'Business income', stcg: 'Short-term capital gain', ltcg: 'Long-term capital gain', interest: 'Interest', qdiv: 'Qualified dividends', odiv: 'Non-qualified dividends', other: 'Other income', itemized: 'Itemized deduction', capitalLoss: 'Capital loss', credit: 'Tax credit' };
 
 export function scenarioById(id, custom = []) {
   return SCENARIOS.find((s) => s.id === id) || custom.find((s) => s.id === id);
@@ -59,6 +86,7 @@ export function situationFor(model, blockId) {
   // itemized deductions join Schedule A; capital losses and credits go where the strategies' do.
   const extra = [...(p.extraItems || []), ...(p.extraDeductions || [])];
   const itemized = [];
+  let ssa = 0;
   for (const d of extra) {
     const amt = +d.amount || 0;
     if (!(amt > 0)) continue;
@@ -83,8 +111,31 @@ export function situationFor(model, blockId) {
         s.income.otherOrdinary -= amt;
         s.otherOrdinaryItems.push({ label: `Less ${d.label || 'personal deduction'}`, amount: -amt, calc: 'additional deduction' });
         break;
-      default: break; // costs are paid out, not on the return
+      default: {
+        const rk = RETURN_KINDS[d.kind];
+        if (!rk) break; // costs are paid out, not on the return
+        const a = rk.cap ? Math.min(amt, rk.cap) : amt;
+        if (rk.type === 'income') { s.income.otherOrdinary += a; s.otherOrdinaryItems.push({ label, amount: a, calc: 'line item', line: rk.line }); }
+        else if (rk.type === 'ssa') ssa += a;
+        else if (rk.type === 'adjust') { s.income.otherOrdinary -= a; s.otherOrdinaryItems.push({ label: `Less ${label}`, amount: -a, calc: a < amt ? `limited to ${money(rk.cap)}` : 'line item', line: rk.line }); }
+        else if (rk.type === 'itemized') { itemized.push(a); s.itemizedItems.push({ label, amount: a, line: rk.line }); }
+        else if (rk.type === 'charity') s.charitable.push({ id: 'item', cash: true, label, amount: a, limitPct: 0.6, calc: 'line item (cash gift)', source: 'IRC §170(b)(1)(G)' });
+        else if (rk.type === 'credit') s.credits.push({ id: 'item', label, amount: a, calc: 'line item', line: rk.line, phaseout: !!rk.phaseout });
+        break;
+      }
     }
+  }
+  // Social Security: up to 85% is taxable, by provisional income (IRC §86). Worked out from the client's
+  // income before planning; for clients at these income levels it is 85% either way.
+  if (ssa > 0) {
+    const inc = s.income;
+    const other = inc.w2 + inc.business + inc.stcg + inc.ltcg + inc.interest + inc.qualifiedDividends + inc.nonqualifiedDividends + inc.otherOrdinary;
+    const [b1, b2] = p.filingStatus === 'mfj' ? [32000, 44000] : p.filingStatus === 'mfs' ? [0, 0] : [25000, 34000];
+    const prov = other + ssa / 2;
+    const taxable = prov <= b1 ? 0 : prov <= b2 ? Math.min(ssa / 2, (prov - b1) / 2) : Math.min(0.85 * ssa, 0.85 * (prov - b2) + Math.min(ssa / 2, (b2 - b1) / 2));
+    s.income.otherOrdinary += taxable;
+    s.otherOrdinaryItems.push({ label: 'Social Security benefits (taxable part)', amount: taxable, gross: ssa, line: '6b', calc: `of ${money(ssa)} received`, source: 'IRC §86' });
+    s.stateExempt += taxable; // states here don't tax Social Security
   }
   // Carryforwards from last year's return (plan years): each reduces this year's tax the way the item that
   // created it did. A charitable carryforward joins the gifts after this year's (same 50% limit as the site's

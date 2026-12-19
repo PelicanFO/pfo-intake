@@ -29,7 +29,7 @@ export default {
     ctx.addBusinessLoss({ id: 'film', label: 'Film production deduction (K-1)', amount: offset, qbi: true, calc: ctx.lastSizing });
     const contribution = offset / p.multiple * (1 - p.riaDiscount);
     ctx.addCost({
-      kind: 'contribution', label: 'Film contribution', amount: contribution,
+      strategy: 'film', kind: 'contribution', label: 'Film contribution', amount: contribution,
       calc: `${money(offset)} ÷ ${p.multiple}${p.riaDiscount ? ` × (1 − ${pct(p.riaDiscount)} RIA discount)` : ''}`,
     });
   },

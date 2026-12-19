@@ -16,6 +16,7 @@
 
 import { runComparison } from '../engine/compare.js';
 import { cloneModel } from '../engine/model.js';
+import { RETURN_KINDS } from '../engine/scenarios.js';
 
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(/[^0-9.-]/g, '')); return Number.isFinite(n) ? n : 0; };
 const CORPORATE_RATE = 0.21;
@@ -34,7 +35,11 @@ export const ITEM_SCOPES = ['plan', ...ITEM_KEYS];
 // the no-planning baseline and every scenario. Income on a strategy counts when that strategy is in.
 export const INCOME_KINDS = ['w2', 'options', 'bizIncome', 'stcg', 'ltcg', 'interest', 'qdiv', 'odiv', 'other'];
 export const DEDUCTION_KINDS = ['business', 'personal', 'itemized', 'capitalLoss'];
-export const ITEM_KINDS = [...INCOME_KINDS, ...DEDUCTION_KINDS, 'credit', 'cost'];
+// Form 1040 line items (v1.22.0: IRA distributions, Social Security, HSA, mortgage interest, child credit…)
+// are facts from the client's return: like plan-wide income, they're part of the no-planning baseline.
+export const RETURN_ITEM_KINDS = Object.keys(RETURN_KINDS);
+export const BASE_KINDS = [...INCOME_KINDS, ...RETURN_ITEM_KINDS];
+export const ITEM_KINDS = [...INCOME_KINDS, ...DEDUCTION_KINDS, 'credit', 'cost', ...RETURN_ITEM_KINDS];
 
 /** Every line item as saved (amounts as entered), legacy saved.items included. */
 export function lineItemsOf(saved = {}) {
@@ -47,12 +52,12 @@ const cleanItem = (d) => ({ kind: ITEM_KINDS.includes(d.kind) ? d.kind : 'busine
 
 /** The plan-wide planning items (the "Additional Deductions" part), cleaned: [{ kind, label, amount, scope }]. */
 export function deductionsOf(saved = {}) {
-  return lineItemsOf(saved).map(cleanItem).filter((d) => d.amount > 0.5 && d.scope === 'plan' && !INCOME_KINDS.includes(d.kind));
+  return lineItemsOf(saved).map(cleanItem).filter((d) => d.amount > 0.5 && d.scope === 'plan' && !BASE_KINDS.includes(d.kind));
 }
 
-/** The client's extra income entered as plan-wide line items (part of the baseline). */
+/** The client's extra income and 1040 line items entered plan-wide (part of the baseline). */
 export function baseIncomeItems(saved = {}) {
-  return lineItemsOf(saved).map(cleanItem).filter((d) => d.amount > 0.5 && d.scope === 'plan' && INCOME_KINDS.includes(d.kind));
+  return lineItemsOf(saved).map(cleanItem).filter((d) => d.amount > 0.5 && d.scope === 'plan' && BASE_KINDS.includes(d.kind));
 }
 
 /** Strategy items, cleaned and grouped: { key: [{ kind, label, amount, scope }] }. */

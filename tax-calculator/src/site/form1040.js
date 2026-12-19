@@ -16,8 +16,14 @@ const FS = { single: 'Single', mfj: 'Married filing jointly', mfs: 'Married fili
 export function form1040Lines(res) {
   const sit = res.situation, R = res.return, inc = sit.income;
   const roth = sum(sit.otherOrdinaryItems.filter((x) => x.label === 'Roth conversion'));
-  const personal = sit.otherOrdinaryItems.filter((x) => x.label !== 'Roth conversion' && x.amount < 0);
-  const otherInc = sit.otherOrdinaryItems.filter((x) => x.label !== 'Roth conversion' && x.amount >= 0);
+  const untagged = sit.otherOrdinaryItems.filter((x) => x.label !== 'Roth conversion' && !x.line);
+  const personal = untagged.filter((x) => x.amount < 0);
+  const otherInc = untagged.filter((x) => x.amount >= 0);
+  // Form 1040 line items (v1.22.0) carry the line they belong on.
+  const on = (line) => sum(sit.otherOrdinaryItems.filter((x) => x.line === line));
+  const adjOn = (line) => -on(line);
+  const ssaItem = sit.otherOrdinaryItems.filter((x) => x.line === '6b');
+  const credit = (line) => (R.creditByLine || {})[line] || 0;
   const schC = sit.businessType === 'scheduleC';
   // Schedule 1 — additional income and adjustments.
   const s1 = {
@@ -28,11 +34,14 @@ export function form1040Lines(res) {
     lossAllowed: -(R.allowedLoss || 0),
     '15': R.halfSe || 0,
     adj: personal.map((x) => ({ label: x.label.replace(/^Less /, ''), amount: -x.amount })),
+    '1': on('s1-1'), '2a': on('s1-2a'), '7': on('s1-7'), '8b': on('s1-8b'),
+    '11': adjOn('s1-11'), '13': adjOn('s1-13'), '16': adjOn('s1-16'), '17': adjOn('s1-17'), '19a': adjOn('s1-19a'), '20': adjOn('s1-20'), '21': adjOn('s1-21'),
   };
   s1['5'] = s1.k1 + s1.other + s1.lossAllowed;
-  s1['10'] = s1['3'] + s1['5'];
+  s1['9'] = s1['8b'];
+  s1['10'] = s1['1'] + s1['2a'] + s1['3'] + s1['5'] + s1['7'] + s1['9'];
   s1['24z'] = sum(s1.adj);
-  s1['26'] = s1['15'] + s1['24z'];
+  s1['26'] = s1['11'] + s1['13'] + s1['15'] + s1['16'] + s1['17'] + s1['19a'] + s1['20'] + s1['21'] + s1['24z'];
   // Schedule D — capital gains (strategy capital losses are long-term K-1 losses).
   const capLoss = sum(sit.capitalLosses);
   const d = { '7': inc.stcg, '12': -capLoss, ltcg: inc.ltcg, '15': inc.ltcg - capLoss };
@@ -45,10 +54,12 @@ export function form1040Lines(res) {
   L['1a'] = inc.w2; L['1z'] = inc.w2;
   L['2b'] = inc.interest;
   L['3a'] = inc.qualifiedDividends; L['3b'] = inc.qualifiedDividends + inc.nonqualifiedDividends;
-  L['4a'] = roth; L['4b'] = roth;
+  L['4a'] = roth + on('4b'); L['4b'] = L['4a'];
+  L['5a'] = on('5b'); L['5b'] = L['5a'];
+  L['6a'] = ssaItem.reduce((t, x) => t + (x.gross || 0), 0); L['6b'] = on('6b');
   L['7'] = line7;
   L['8'] = s1['10'];
-  L['9'] = L['1z'] + L['2b'] + L['3b'] + L['4b'] + L['7'] + L['8'];
+  L['9'] = L['1z'] + L['2b'] + L['3b'] + L['4b'] + L['5b'] + L['6b'] + L['7'] + L['8'];
   L['10'] = s1['26'];
   L['11'] = L['9'] - L['10'];
   L['12'] = R.deduction;
@@ -62,17 +73,20 @@ export function form1040Lines(res) {
   s2['21'] = s2['4'] + s2['11'] + s2['12'];
   L['17'] = s2['3'];
   L['18'] = L['16'] + L['17'];
-  L['19'] = 0;
-  const s3 = { '6a': R.creditAllowed || 0 };
-  s3['8'] = s3['6a'];
+  L['19'] = credit('19');
+  const s3 = { '1': credit('s3-1'), '5a': credit('s3-5a'), '6a': credit('s3-6a') };
+  s3['8'] = s3['1'] + s3['5a'] + s3['6a'];
   L['20'] = s3['8'];
   L['21'] = L['19'] + L['20'];
   L['22'] = Math.max(0, L['18'] - L['21']);
   L['23'] = s2['21'];
   L['24'] = L['22'] + L['23'];
   // Schedule A — only when itemizing.
-  const a = R.usedStandard ? null : { '5e': R.saltAllowed || 0, '12': R.charitableDeduction || 0, carry: R.charitableCarry || 0, '16': sit.otherItemized || 0, limit: R.limitReduction || 0 };
-  if (a) { a['7'] = a['5e']; a['17'] = a['7'] + a['12'] + a['16'] - a.limit; }
+  const mortgage = sum((sit.itemizedItems || []).filter((x) => x.line === 'a-8a'));
+  const gifts = sum(sit.charitable), cash = sum(sit.charitable.filter((x) => x.cash));
+  const cashShare = gifts ? cash / gifts : 0;
+  const a = R.usedStandard ? null : { '5e': R.saltAllowed || 0, '8a': mortgage, '11': (R.charitableDeduction || 0) * cashShare, '12': (R.charitableDeduction || 0) * (1 - cashShare), carry: R.charitableCarry || 0, '16': (sit.otherItemized || 0) - mortgage, limit: R.limitReduction || 0 };
+  if (a) { a['7'] = a['5e']; a['17'] = a['7'] + a['8a'] + a['11'] + a['12'] + a['16'] - a.limit; }
   const se = R.seTax ? { '6': R.netEarnings || 0, '12': R.seTax, '13': R.halfSe } : null;
   const qbi = R.qbiDeduction ? { '15': R.qbiDeduction } : null;
   return { lines: L, schedules: { s1, s2, s3, a, d, se, qbi, s1a: R.seniorDeduction || 0 }, state: R.state, usedStandard: R.usedStandard, sit, R };
@@ -170,7 +184,11 @@ export function form1040HTML(resIn, info, { email = false } = {}) {
     ['3a', 'Qualified dividends', L('3a')],
     ['3b', 'Ordinary dividends', L('3b')],
     ['4a', 'IRA distributions', L('4a')],
-    ['4b', 'Taxable amount <small>(Roth conversion)</small>', L('4b')],
+    ['4b', 'Taxable amount', L('4b')],
+    ['5a', 'Pensions and annuities', L('5a')],
+    ['5b', 'Taxable amount', L('5b')],
+    ['6a', 'Social security benefits', L('6a')],
+    ['6b', 'Taxable amount', L('6b')],
     ['7', 'Capital gain or (loss). Attach Schedule D', L('7')],
     ['8', 'Additional income from Schedule 1, line 10', L('8')],
     ['9', 'Total income. Add lines 1z, 2b, 3b, 4b, 5b, 6b, 7 and 8', L('9'), { t: true }],
@@ -188,7 +206,7 @@ export function form1040HTML(resIn, info, { email = false } = {}) {
     ['16', 'Tax', L('16')],
     ['17', 'Amount from Schedule 2, line 3', L('17')],
     ['18', 'Add lines 16 and 17', L('18')],
-    ['19', 'Child tax credit or credit for other dependents <small>(not modeled)</small>', L('19')],
+    ['19', 'Child tax credit or credit for other dependents', L('19')],
     ['20', 'Amount from Schedule 3, line 8', L('20')],
     ['21', 'Add lines 19 and 20', L('21')],
     ['22', 'Subtract line 21 from line 18', L('22')],
@@ -207,13 +225,24 @@ export function form1040HTML(resIn, info, { email = false } = {}) {
   const losses = byLabel(Fs, (F) => F.schedules.s1.losses);
   const adj = byLabel(Fs, (F) => F.schedules.s1.adj);
   if (any(S('s1', '10')) || any(S('s1', '26')) || losses.length) sched.push(`${schedHead(`Schedule 1 — Additional Income and Adjustments to Income`)}${table([
+    ['1', 'Taxable refunds of state and local income taxes', S('s1', '1'), { skip: true }],
+    ['2a', 'Alimony received', S('s1', '2a'), { skip: true }],
     ['3', 'Business income or (loss). Attach Schedule C', S('s1', '3'), { skip: true }],
     ['5', 'Rental real estate, royalties, partnerships, S corporations (Schedule E)', S('s1', '5')],
     ['', '<small>S corporation / partnership income (K-1)</small>', S('s1', 'k1'), { skip: true }],
     ['', '<small>Rental, royalties and other income</small>', S('s1', 'other'), { skip: true }],
     ...losses.map((x) => ['', `<small>${esc(x.label)}</small>`, x.get]),
+    ['7', 'Unemployment compensation', S('s1', '7'), { skip: true }],
+    ['8b', 'Gambling winnings', S('s1', '8b'), { skip: true }],
     ['10', 'Additional income. Combine lines 1 through 9', S('s1', '10'), { t: true }],
+    ['11', 'Educator expenses', S('s1', '11'), { skip: true }],
+    ['13', 'Health savings account deduction (Form 8889)', S('s1', '13'), { skip: true }],
     ['15', 'Deductible part of self-employment tax (Schedule SE)', S('s1', '15'), { skip: true }],
+    ['16', 'Self-employed SEP, SIMPLE and qualified plans', S('s1', '16'), { skip: true }],
+    ['17', 'Self-employed health insurance deduction', S('s1', '17'), { skip: true }],
+    ['19a', 'Alimony paid', S('s1', '19a'), { skip: true }],
+    ['20', 'IRA deduction', S('s1', '20'), { skip: true }],
+    ['21', 'Student loan interest deduction', S('s1', '21'), { skip: true }],
     ...adj.map((x) => ['24z', `Other adjustments: ${esc(x.label || 'deduction')}`, x.get]),
     ['26', 'Adjustments to income. Add lines 11 through 25', S('s1', '26'), { t: true }],
   ])}`);
@@ -226,10 +255,14 @@ export function form1040HTML(resIn, info, { email = false } = {}) {
     ['21', 'Total other taxes', S('s2', '21'), { t: true }],
   ])}`);
   if (any(S('s3', '8'))) sched.push(`${schedHead(`Schedule 3 — Additional Credits and Payments`)}${table([
-    ['6a', 'General business and other credits', S('s3', '6a')], ['8', 'Total nonrefundable credits', S('s3', '8'), { t: true }]])}`);
+    ['1', 'Foreign tax credit', S('s3', '1'), { skip: true }],
+    ['5a', 'Residential clean energy credit (Form 5695)', S('s3', '5a'), { skip: true }],
+    ['6a', 'General business and other credits', S('s3', '6a'), { skip: true }], ['8', 'Total nonrefundable credits', S('s3', '8'), { t: true }]])}`);
   if (Fs.some((F) => F.schedules.a)) sched.push(`${schedHead(`Schedule A — Itemized Deductions${two ? ' <small>(blank where the standard deduction is taken)</small>' : ''}`)}${table([
     ['5e', 'State and local taxes (limited)', S('a', '5e')],
     ['7', 'Total taxes you paid', S('a', '7')],
+    ['8a', 'Home mortgage interest', S('a', '8a'), { skip: true }],
+    ['11', 'Gifts by cash or check <small>(after AGI limits and the 0.5% floor)</small>', S('a', '11'), { skip: true }],
     ['12', 'Gifts by other than cash or check <small>(after AGI limits and the 0.5% floor)</small>', S('a', '12'), { skip: true }],
     ['', '<small>Charitable carryforward to future years</small>', S('a', 'carry'), { skip: true }],
     ['16', 'Other itemized deductions', S('a', '16'), { skip: true }],

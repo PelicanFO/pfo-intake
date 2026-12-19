@@ -12,8 +12,8 @@ export default {
     { key: 'cgPct', label: 'Long-term gain offset (%)', type: 'pct', default: 1, excel: 'LEAP!E6' },
     { key: 'incomeMultiple', label: 'Business-income K-1 per $1 contributed', type: 'number', default: 8, excel: 'LEAP!D9' },
     { key: 'cgMultiple', label: 'Capital-gain K-1 per $1 contributed', type: 'number', default: 10, excel: 'LEAP!E9' },
-    { key: 'adminFeePct', label: 'Admin fee (% of business K-1)', type: 'pct', default: 0.05, excel: 'LEAP!D14' },
-    { key: 'sopFeePct', label: 'SOP fee (% of capital-gain K-1)', type: 'pct', default: 0.05, excel: 'LEAP!E14' },
+    { key: 'adminFeePct', label: 'Admin Fee (% of business K-1)', type: 'pct', default: 0.05, excel: 'LEAP!D14' },
+    { key: 'sopFeePct', label: 'Admin Fee (% of capital-gain K-1)', type: 'pct', default: 0.05, excel: 'LEAP!E14' },
     { key: 'investIncomePct', label: 'Kept in Asset Management LLC account (% of business contribution)', type: 'pct', default: 0.6, excel: 'LEAP!D20' },
     { key: 'investCgPct', label: 'Kept in Asset Management LLC account (% of capital-gain contribution)', type: 'pct', default: 0.5, excel: 'LEAP!E20' },
   ],
@@ -47,11 +47,11 @@ export default {
     const incContrib = incomeLoss / p.incomeMultiple, cgContrib = cgLoss / p.cgMultiple;
     if (incomeLoss) {
       ctx.addCost({ strategy: 'leap', kind: 'contribution', label: 'Required contribution (business income)', amount: incContrib, calc: `${money(incomeLoss)} ÷ ${p.incomeMultiple}` });
-      ctx.addCost({ strategy: 'leap', kind: 'contribution', label: 'Admin fee', amount: incomeLoss * p.adminFeePct, calc: `${pct(p.adminFeePct)} × ${money(incomeLoss)}` });
+      ctx.addCost({ strategy: 'leap', kind: 'contribution', label: 'Admin Fee', amount: incomeLoss * p.adminFeePct, calc: `${pct(p.adminFeePct)} × ${money(incomeLoss)}` });
     }
     if (cgLoss) {
       ctx.addCost({ strategy: 'leap', kind: 'contribution', label: 'Required contribution (capital gains)', amount: cgContrib, calc: `${money(cgLoss)} ÷ ${p.cgMultiple}` });
-      ctx.addCost({ strategy: 'leap', kind: 'contribution', label: 'SOP fee', amount: cgLoss * p.sopFeePct, calc: `${pct(p.sopFeePct)} × ${money(cgLoss)}` });
+      ctx.addCost({ strategy: 'leap', kind: 'contribution', label: 'Admin Fee', amount: cgLoss * p.sopFeePct, calc: `${pct(p.sopFeePct)} × ${money(cgLoss)}` });
     }
     if (incomeLoss || cgLoss) ctx.addCost({
       strategy: 'leap', kind: 'asset', label: 'Investment account balance (not counted as savings)',

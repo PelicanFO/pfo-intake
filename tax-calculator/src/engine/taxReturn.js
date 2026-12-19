@@ -27,6 +27,8 @@ export function emptySituation() {
     charitable: [],           // { id, label, amount, limitPct }
     credits: [],              // general business credits: { id, label, amount }
     propertyTax: 0, otherItemized: 0,
+    itemizedItems: [],        // Form 1040 line items included in otherItemized: { label, amount, line }
+    stateExempt: 0,           // federal income the state doesn't tax (Social Security)
     businessType: 'passthrough', // 'passthrough' (K-1, no SE tax) | 'scheduleC'
     qbiType: 'sstb',             // 'sstb' (conservative) | 'nonsstb' | 'none'
     qbiWages: null,              // W-2 wages the business pays (incl. an S corp owner's salary); null = unknown, limit assumed not to bind
@@ -295,11 +297,14 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
   }
 
   // ---------------------------------------------------------------- credits
-  const creditTotal = sum(sit.credits);
+  // The child tax credit phases out by $50 per $1,000 of AGI over $400,000 (MFJ) / $200,000 (IRC §24(b)).
+  const ctcStart = fs === 'mfj' ? 400000 : 200000;
+  const credits = sit.credits.map((c) => (c.phaseout ? { ...c, amount: pos(c.amount - 50 * Math.ceil(pos(agi - ctcStart) / 1000)), full: c.amount } : c));
+  const creditTotal = sum(credits);
   let creditAllowed = 0, creditCarry = 0;
-  if (creditTotal) {
+  if (creditTotal || credits.length) {
     L.section('Credits');
-    for (const c of sit.credits) L.line(c.label, c.amount, { calc: c.calc, source: c.source });
+    for (const c of credits) L.line(c.label, c.amount, { calc: c.full !== undefined && c.full !== c.amount ? `${money(c.full)} less the phase-out above ${money(ctcStart)} of AGI` : c.calc, source: c.source || (c.phaseout ? 'IRC §24(b)' : undefined) });
     const netIncomeTax = regularTax + amt;
     let limit = netIncomeTax;
     if (R.creditLimit) {
@@ -313,6 +318,9 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
     L.line('Credit used this year', -creditAllowed, { kind: 'total' });
     if (creditCarry > 0.5) L.line('Unused credit (carry back 1 year / forward 20 years)', creditCarry, { kind: 'warn', source: 'IRC §39' });
   }
+  const creditShare = creditTotal ? creditAllowed / creditTotal : 0;
+  const creditByLine = {};
+  for (const c of credits) { const k = c.line || 's3-6a'; creditByLine[k] = (creditByLine[k] || 0) + c.amount * creditShare; }
   // Credits reduce ordinary tax first, then the capital-gains tax, then AMT (matches the spreadsheet's allocation).
   let left = creditAllowed;
   const take = (x) => { const t = Math.min(x, left); left -= t; return x - t; };
@@ -357,7 +365,7 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
 
   return {
     agi, ordinaryAgi, prefIncome, taxableIncome, ordTI, prefTI, deduction, usedStandard, seniorDeduction, qbiDeduction,
-    regularTax, ordinaryTax: ord.tax, capitalGainsTax: cg.tax, amt, creditAllowed, niit, nii, charitableDeduction: charitableAllowed, gifts, seTax, addlMedicare, halfSe,
+    regularTax, creditByLine, ordinaryTax: ord.tax, capitalGainsTax: cg.tax, amt, creditAllowed, niit, nii, charitableDeduction: charitableAllowed, gifts, seTax, addlMedicare, halfSe,
     netST, netLT, capLossDeduction, capLossCarry, allowedLoss, saltAllowed, standard, limitReduction, charitableCarry, netEarnings,
     state, totals,
     carryforwards: { credit: creditCarry, nol: eblDisallowed + (sit.nolUnused || 0), charitable: charitableCarry, capitalLoss: capLossCarry },
@@ -368,8 +376,9 @@ export function computeReturn(sit, rulesIn, { ledger = true } = {}) {
 function computeState(sit, fedAgi, R, S, L) {
   const fs = sit.filingStatus;
   L.section(`${S.name} income tax`, S.sources.join('; '));
-  const stateAgi = fedAgi;
-  L.line('Starting point: federal AGI', stateAgi);
+  const stateAgi = fedAgi - (sit.stateExempt || 0);
+  L.line('Starting point: federal AGI', fedAgi);
+  if (sit.stateExempt) L.line('Less Social Security (not taxed by the state)', -sit.stateExempt);
   const std = R.stateStandardDeduction ? S.standardDeduction[fs] : 0;
   if (R.stateStandardDeduction && std) L.line(`${S.name} standard deduction`, -std, { source: S.sources[1] });
   if (!S.allowsItemized && sit.charitable.length) L.note(`${S.name} does not allow federal itemized deductions, so charitable gifts do not reduce state tax.`);
