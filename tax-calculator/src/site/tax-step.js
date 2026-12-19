@@ -11,7 +11,7 @@
 // that would come out negative are set to $0 instead of raising taxes.
 
 import { runComparison } from '../engine/compare.js';
-import { SCENARIOS } from '../engine/scenarios.js';
+import { SCENARIOS, RETURN_KINDS, situationFor } from '../engine/scenarios.js';
 import { defaultModel } from '../engine/model.js';
 import { ALL_OFF, normalizeRules } from '../engine/rules.js';
 import { computeReturn } from '../engine/taxReturn.js';
@@ -119,6 +119,32 @@ function incomeView(fd) {
   return out;
 }
 
+/**
+ * The intake's "Calculate tax" button (v1.22.0): federal and state tax with no planning on one year's
+ * income — which: 'prior' (the standard fields, last year's tables) or 'current' (cy_ fields, the plan
+ * year's). The tax page's 1040 line items (IRA distributions, Social Security…) count for the year the
+ * tax plan uses. Returns { year, federal, state (null when the state's rate isn't known), total }.
+ */
+export function intakeTaxEstimate(fdIn = {}, which = 'prior') {
+  const Y = planYearOf(fdIn);
+  const t = fdIn.__tax || {};
+  const planBasis = taxYearOf(fdIn).basis;
+  const tax = { ...t, taxYear: which === 'current' ? 'current' : 'prior' };
+  if (planBasis !== which) { delete tax.deductions; delete tax.items; delete tax.carryforwards; }
+  const fd = { ...fdIn, __tax: tax };
+  // The state rate of an unlisted state comes from the advisor (Scenario options), never from this answer.
+  if (!(t.stateRate !== undefined && t.stateRate !== null && t.stateRate !== '')) { fd.state_tax_liability = ''; fd.cy_state_tax_liability = ''; }
+  const conv = intakeToModel(fd);
+  const m = conv.model;
+  m.year = which === 'current' ? Y : Y - 1;
+  if (which === 'current' && conv.taxYear.basis !== 'current') return null; // no current-year income entered
+  const r = computeReturn(situationFor(m, 'base'), normalizeRules(m.rules), { ledger: false });
+  const stateKnown = conv.stateCode !== 'CUSTOM' || conv.stateRate !== null;
+  const state = stateKnown ? Math.round(r.totals.state) : null;
+  const federal = Math.round(r.totals.federal);
+  return { year: m.year, federal, state, total: federal + (state || 0), estimated: !!federalTables(m.year).estimated };
+}
+
 export const incomeBufferOf = (saved = {}) => Math.min(0.9, Math.max(0, num(saved.incomeBuffer)));
 
 // ------------------------------------------------------------------ intake → model
@@ -147,7 +173,7 @@ export function intakeToModel(fdIn = {}) {
   const incomeItems = baseIncomeItems(saved);
   const income = num(fd.w2_income) + num(fd.business_income) + num(fd.st_cap_gains) + num(fd.lt_cap_gains)
     + num(fd.interest_income) + num(fd.qualified_dividends) + num(fd.nonqualified_dividends) + num(fd.other_income)
-    + incomeItems.reduce((t, d) => t + d.amount, 0);
+    + incomeItems.filter((d) => INCOME_KINDS.includes(d.kind) || ['income', 'ssa'].includes((RETURN_KINDS[d.kind] || {}).type)).reduce((t, d) => t + d.amount, 0);
   let stateRate = null, stateRateSource = null;
   if (code === 'CUSTOM') {
     if (saved.stateRate !== undefined && saved.stateRate !== null && saved.stateRate !== '') {
@@ -589,7 +615,11 @@ function walkSteps(key, P, fd) {
 const itemSentence = (d, entity = {}) => {
   const name = d.label || ITEM_KIND_LABEL[d.kind];
   if (d.kind === 'cost') return `${name}: ${money(d.amount)} paid.`;
-  if (INCOME_KINDS.includes(d.kind)) return `${name}: ${money(d.amount)} of ${ITEM_KIND_LABEL[d.kind].toLowerCase()} added.`;
+  const rt = (RETURN_KINDS[d.kind] || {}).type;
+  if (INCOME_KINDS.includes(d.kind) || rt === 'income' || rt === 'ssa') return `${name}: ${money(d.amount)} of ${ITEM_KIND_LABEL[d.kind].toLowerCase()} added.`;
+  if (rt === 'adjust') return `${name}: ${money(d.amount)} deducted from your income.`;
+  if (rt === 'itemized' || rt === 'charity') return `${name}: ${money(d.amount)} itemized deduction.`;
+  if (rt === 'credit') return `${name}: ${money(d.amount)} credit against your tax.`;
   if (d.kind === 'itemized') return `${name}: ${money(d.amount)} itemized deduction.`;
   if (d.kind === 'capitalLoss') return `${name}: ${money(d.amount)} capital loss against your gains.`;
   if (d.kind === 'credit') return `${name}: ${money(d.amount)} credit against your tax.`;
@@ -604,8 +634,15 @@ const ITEM_KIND_LABEL = {
   ltcg: 'Long-term capital gain', interest: 'Interest income', qdiv: 'Qualified dividends', odiv: 'Non-qualified dividends', other: 'Other income (rental, royalties)',
   business: 'Business deduction', personal: 'Personal deduction (above the line)', itemized: 'Itemized deduction', capitalLoss: 'Capital loss',
   credit: 'Tax credit', cost: 'Cost (paid out)',
+  ...Object.fromEntries(Object.entries(RETURN_KINDS).map(([k, v]) => [k, v.name])),
 };
-const KIND_GROUPS = [['Income', INCOME_KINDS], ['Deductions', ['business', 'personal', 'itemized', 'capitalLoss']], ['Other', ['credit', 'cost']]];
+const KIND_GROUPS = [
+  ['Income', [...INCOME_KINDS, 'ira', 'pension', 'ssa', 'stateRefund', 'alimony', 'unemployment', 'gambling']],
+  ['Adjustments (Schedule 1)', ['sep', 'hsa', 'seHealth', 'iraDed', 'alimonyPaid', 'studentLoan', 'educator', 'personal']],
+  ['Itemized (Schedule A)', ['mortgage', 'charityCash', 'itemized']],
+  ['Deductions', ['business', 'capitalLoss']],
+  ['Credits', ['childCredit', 'foreignCredit', 'energyCredit', 'credit']],
+  ['Other', ['cost']]];
 const SCOPE_LABEL = { plan: 'Whole plan', db: 'Owner\'s Benefit Plan', augusta: 'Augusta Rule', payroll: 'Family Payroll', roth: 'Roth Conversion', film: 'Film', charitable: 'Charitable', leap: 'LEAP' };
 
 /** Editor rows for the line items whose scope is in `scopes`; "+ Add" creates one with `addScope`. */
@@ -1038,7 +1075,57 @@ function resultsHTML(P, tips, fd) {
   const also = alt.length ? section('Also considered', `<div class="tx-sumlist tx-alt"><div class="tx-sum tx-sum-head"><span>Strategy</span><span></span><span class="tx-sum-h">Savings on its own</span><span></span></div>${alt.map((x) => `<div class="tx-sum" role="button" tabindex="0" ${x.attrs}>
       <b class="tx-sum-name">${esc(x.name)}</b><span class="tx-sum-desc">${esc(ONE_LINE[x.key])}</span><b class="tx-sum-amt">${money(x.sav)}</b><span class="tx-sum-go" aria-hidden="true">›</span></div>`).join('')}</div>`) : '';
 
-  return `${hero}${summary}${estimatesHTML(fd, P)}${walk}${growthSectionHTML(P, fd)}${also}`;
+  return `${hero}${summary}${estimatesHTML(fd, P)}${walk}${growthSectionHTML(P, fd)}${also}${strategyComparisonHTML(P)}`;
+}
+
+/**
+ * Strategy comparison (v1.22.0, trial for Jack): every selected strategy run on its own, side by side,
+ * then the plan together. Tax saved − contribution & fees = net tax savings; what stays in the client's
+ * name; and where each stands after the LEAP term (net savings invested, the account grown — LEAP's net
+ * of DRO servicing — less LEAP's recapture tax on unwinding).
+ */
+export function strategyComparison(P) {
+  const { ctx, sel, plan, a } = P;
+  const { rate, dro, years: T } = AML;
+  const one = (part) => ({ ...EMPTY_SEL, adv: [], ...part });
+  const parts = [
+    ...['ded', 'db', 'augusta', 'payroll', 'roth'].filter((k) => sel[k]).map((k) => ({ key: k, label: FOUNDATION[k].label, sel: one({ [k]: true }) })),
+    ...sel.adv.map((id) => ({ key: id, label: ADV_LABEL[id], sel: one({ adv: [id] }) })),
+  ];
+  if (parts.length < 2) return null;
+  const figures = (pl) => {
+    const r = pl.res.rows;
+    const costs = r.contribution + r.fee + pl.payrollCost + pl.itemCosts;
+    const leap = pl.sel.adv.includes('leap') ? leapFacts(pl.res, a) : null;
+    const leapAcct = leap ? leap.acct : 0;
+    const otherAcct = r.investmentAccount - leapAcct + (pl.sel.db ? +a.model.db.contribution || 0 : 0);
+    const recapture = leap ? leap.recapture : 0;
+    const later = pl.savings * Math.pow(1 + rate, T) + leapAcct * Math.pow(1 + rate - dro, T) + otherAcct * Math.pow(1 + rate, T) - recapture;
+    return { taxSaved: pl.savings + costs, costs, net: pl.savings, kept: leapAcct + otherAcct, recapture, later };
+  };
+  const cols = parts.map((x) => ({ label: x.label, key: x.key, ...figures(computePlan(ctx, normalize(ctx, x.sel))) }));
+  cols.push({ label: 'Plan (together)', key: 'plan', total: true, ...figures(plan) });
+  return { cols, years: T, rate };
+}
+
+function strategyComparisonHTML(P) {
+  const c = strategyComparison(P);
+  if (!c) return '';
+  const { cols, years: T, rate } = c;
+  const anyRecap = cols.some((x) => x.recapture > 0.5);
+  const anyKept = cols.some((x) => x.kept > 0.5);
+  const cell = (v, neg) => `<td>${Math.abs(v) < 0.5 ? '—' : `${neg && v > 0 ? '−' : ''}${money(v)}`}</td>`;
+  const row = (label, f, { neg = false, strong = false } = {}) => `<tr${strong ? ' class="tx-cmp-strong"' : ''}><th scope="row">${esc(label)}</th>${cols.map((x) => cell(f(x), neg)).join('')}</tr>`;
+  const body = `<div class="tx-table-wrap"><table class="tx-compare tx-cmp">
+    <thead><tr><th></th>${cols.map((x) => `<th${x.total ? ' class="tx-cmp-total"' : ''}>${esc(x.label)}</th>`).join('')}</tr></thead><tbody>
+    ${row('Tax saved', (x) => x.taxSaved)}
+    ${row('Contribution & fees', (x) => x.costs, { neg: true })}
+    ${row('Net tax savings', (x) => x.net, { strong: true })}
+    ${anyKept ? row('Kept in your name (account / plan)', (x) => x.kept) : ''}
+    ${anyRecap ? row('Recapture tax on unwinding', (x) => x.recapture, { neg: true }) : ''}
+    ${row(`After ${T} years at ${pctOf(rate)}`, (x) => x.later, { strong: true })}
+  </tbody></table></div>`;
+  return section('Strategy comparison', body, { cls: 'tx-cmp-card' });
 }
 
 // ------------------------------------------------------------------ estimated tax payments
@@ -1587,33 +1674,51 @@ export function recaptureRepaid({ savings, recapture, rate = AML.rate }) {
 
 const yrsText = (be) => (be < 10 ? be.toFixed(1).replace(/\.0$/, '') : String(Math.round(be)));
 
-/** "If you unwind after 15 years": tax saved − contribution + account + growth − recapture = where you stand. */
+/**
+ * "If you unwind after 15 years", in three parts (Jack, 2026-12-18): today (tax saved − contribution & admin
+ * fee = net tax savings, the only money there is to invest; + the account = starting position), after 15
+ * years (each grows; the account net of the DRO servicing interest) and at unwind (− recapture = ahead).
+ */
 function unwindHTML({ acct, savings, recapture, contribution }) {
   const { rate, dro, years: T } = AML;
   const f = { acct, savings, recapture, rate, dro };
-  const steps = [
-    { label: 'Tax saved this year', v: savings + contribution },
-    { label: 'Contribution & fees', v: -contribution },
-    // The account grows at the return; the DRO servicing taken off it each year is the leverage's
-    // interest cost, shown on its own line.
-    { label: 'Asset Management LLC account', v: acct },
-    { label: `Growth on the account, ${T} years at ${pctOf(rate)}`, v: acct * (Math.pow(1 + rate, T) - 1) },
-    { label: `Interest expense (DRO servicing, ${pctOf(dro)} a year)`, v: -(acct * (Math.pow(1 + rate, T) - Math.pow(1 + rate - dro, T))) },
-    { label: `Growth on the tax savings, ${T} years at ${pctOf(rate)}`, v: savings * (Math.pow(1 + rate, T) - 1) },
-    { label: 'Recapture tax on unwinding', v: -recapture },
-  ].filter((x) => Math.abs(x.v) > 0.5);
   const net = leapAhead(f, T);
+  const parts = [
+    ['Today', [
+      { label: 'Tax saved this year', v: savings + contribution },
+      { label: 'Contribution & Admin Fee', v: -contribution },
+      { label: 'Net tax savings (invested)', sub: true },
+      { label: 'Asset Management LLC account', v: acct },
+      { label: 'Starting position', sub: true },
+    ]],
+    [`After ${T} years at ${pctOf(rate)}`, [
+      { label: 'Growth on the net tax savings', v: savings * (Math.pow(1 + rate, T) - 1) },
+      // The account grows at the return; the DRO servicing taken off it each year is the leverage's interest cost.
+      { label: 'Growth on the account', v: acct * (Math.pow(1 + rate, T) - 1) },
+      { label: `Interest expense (DRO servicing, ${pctOf(dro)} a year)`, v: -(acct * (Math.pow(1 + rate, T) - Math.pow(1 + rate - dro, T))) },
+      { label: `Value at ${T} years`, sub: true },
+    ]],
+    ['At unwind', [
+      { label: 'Recapture tax on unwinding', v: -recapture },
+    ]],
+  ];
   let cum = 0;
   const pts = [0];
-  const bars = steps.map((x) => { const from = cum; cum += x.v; pts.push(cum); return { ...x, from, to: cum }; });
+  const groups = parts.map(([title, rows]) => [title, rows.filter((x) => x.sub || Math.abs(x.v) > 0.5).map((x) => {
+    if (x.sub) return { ...x, from: 0, to: cum, v: cum };
+    const from = cum; cum += x.v; pts.push(cum); return { ...x, from, to: cum };
+  })]);
   const lo = Math.min(0, ...pts), hi = Math.max(1, ...pts), span = hi - lo;
   const pos = (v) => ((v - lo) / span) * 100;
   const bar = (from, to, cls) => `<i class="${cls}" style="left:${pos(Math.min(from, to)).toFixed(2)}%;width:${Math.max(0.4, Math.abs(to - from) / span * 100).toFixed(2)}%"></i>`;
-  const row = (label, from, to, v, cls, strong) => `<div class="tx-wf-row${strong ? ' tx-wf-total' : ''}"><span>${esc(label)}</span><div class="tx-wf-track">${bar(from, to, cls)}</div><b class="${v < 0 ? 'down' : strong ? 'up' : ''}">${v < 0 ? '−' : strong ? '' : '+'}${money(Math.abs(v)).replace('−', '')}</b></div>`;
+  const sign = (v, plain) => `${v < 0 ? '−' : plain ? '' : '+'}${money(Math.abs(v)).replace('−', '')}`;
+  const row = (x) => (x.sub
+    ? `<div class="tx-wf-row tx-wf-sub"><span>${esc(x.label)}</span><div class="tx-wf-track">${bar(0, x.v, 'wf-subt')}</div><b class="${x.v < 0 ? 'down' : ''}">${sign(x.v, true)}</b></div>`
+    : `<div class="tx-wf-row"><span>${esc(x.label)}</span><div class="tx-wf-track">${bar(x.from, x.to, x.v < 0 ? 'wf-neg' : 'wf-pos')}</div><b class="${x.v < 0 ? 'down' : ''}">${sign(x.v)}</b></div>`);
   return `<div class="tx-unwind"><h4>If you unwind after ${T} years</h4>
     <div class="tx-wf" role="img" aria-label="After unwinding at ${T} years: ${net < 0 ? 'behind by' : 'ahead by'} ${money(Math.abs(net))}">
-      ${bars.map((x) => row(x.label, x.from, x.to, x.v, x.v < 0 ? 'wf-neg' : 'wf-pos')).join('')}
-      ${row(net < 0 ? 'Behind after unwinding' : 'Ahead after unwinding', 0, net, net, net < 0 ? 'wf-neg' : 'wf-net', true)}
+      ${groups.map(([title, rows]) => `<div class="tx-wf-group">${esc(title)}</div>${rows.map(row).join('')}`).join('')}
+      <div class="tx-wf-row tx-wf-total"><span>${net < 0 ? 'Behind after unwinding' : 'Ahead after unwinding'}</span><div class="tx-wf-track">${bar(0, net, net < 0 ? 'wf-neg' : 'wf-net')}</div><b class="${net < 0 ? 'down' : 'up'}">${sign(net, true)}</b></div>
     </div></div>`;
 }
 
@@ -1842,7 +1947,7 @@ export function earlierYearsHTML(fd) {
   }
   if (hist.length) {
     const years = [...new Set(hist.map((h) => h.year))].sort((a, b) => b - a);
-    html += section('Implemented in earlier years', `<div class="tx-sumlist">${years.map((y) => hist.filter((h) => h.year === y).map((h, i) => `<div class="tx-sum tx-static">
+    html += section('Implemented in earlier years', `<div class="tx-sumlist"><div class="tx-sum tx-sum-head"><span>Year</span><span>Strategy</span><span class="tx-sum-h">Amount implemented</span><span></span></div>${years.map((y) => hist.filter((h) => h.year === y).map((h, i) => `<div class="tx-sum tx-static">
         <b class="tx-sum-name">${i ? '' : esc(String(y))}</b><span class="tx-sum-desc">${esc(h.label)}</span><b class="tx-sum-amt tx-neutral">${money(h.amount)}</b><span></span></div>`).join('')).join('')}</div>`);
   }
   return html;

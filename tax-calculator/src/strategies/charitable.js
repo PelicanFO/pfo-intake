@@ -44,7 +44,7 @@ export default {
     ctx.addCharitable({ id: 'charitable', label: 'Charitable gift (appraised value)', amount: donation, limitPct, calc: ctx.lastSizing });
     const contribution = donation / p.multiple * (1 - p.riaDiscount);
     ctx.addCost({
-      kind: 'contribution', label: 'Cost of donated property', amount: contribution,
+      strategy: 'charitable', kind: 'contribution', label: 'Cost of donated property', amount: contribution,
       calc: `${money(donation)} ÷ ${p.multiple}${p.riaDiscount ? ` × (1 − ${pct(p.riaDiscount)} RIA discount)` : ''}`,
     });
   },

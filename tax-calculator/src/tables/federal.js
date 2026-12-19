@@ -4,6 +4,59 @@
 // Brackets are [threshold, rate] pairs: the rate applies to taxable income above the threshold.
 
 export const FEDERAL = {
+  // 2025 (v1.22.0): for the intake's prior-year "Calculate tax" (2025 income). OBBBA changes that start in
+  // 2026 (0.5% charitable floor, 2/37 itemized limit, $400 minimum QBI deduction, wider QBI phase-in,
+  // AMT 50% phase-out) are not in 2025's tables.
+  2025: {
+    year: 2025,
+    revProc: 'Rev. Proc. 2024-40',
+    sources: [
+      'Rev. Proc. 2024-40 (2025 inflation adjustments)',
+      'IRC as amended by P.L. 119-21 (OBBBA): 2025 standard deduction, SALT cap $40,000, senior deduction',
+      'SSA: 2025 contribution and benefit base $176,100',
+    ],
+    ordinaryBrackets: {
+      mfj: [[0, 0.10], [23850, 0.12], [96950, 0.22], [206700, 0.24], [394600, 0.32], [501050, 0.35], [751600, 0.37]],
+      single: [[0, 0.10], [11925, 0.12], [48475, 0.22], [103350, 0.24], [197300, 0.32], [250525, 0.35], [626350, 0.37]],
+      hoh: [[0, 0.10], [17000, 0.12], [64850, 0.22], [103350, 0.24], [197300, 0.32], [250500, 0.35], [626350, 0.37]],
+      mfs: [[0, 0.10], [11925, 0.12], [48475, 0.22], [103350, 0.24], [197300, 0.32], [250525, 0.35], [375800, 0.37]],
+    },
+    capitalGains: {
+      mfj: { zeroMax: 96700, fifteenMax: 600050 },
+      single: { zeroMax: 48350, fifteenMax: 533400 },
+      hoh: { zeroMax: 64750, fifteenMax: 566700 },
+      mfs: { zeroMax: 48350, fifteenMax: 300000 },
+    },
+    standardDeduction: { mfj: 31500, single: 15750, hoh: 23625, mfs: 15750 },
+    agedDeduction: { married: 1600, unmarried: 2000 },
+    seniorDeduction: { perPerson: 6000, threshold: { mfj: 150000, single: 75000, hoh: 75000, mfs: null }, rate: 0.06 },
+    salt: {
+      cap: { mfj: 40000, single: 40000, hoh: 40000, mfs: 20000 },
+      threshold: { mfj: 500000, single: 500000, hoh: 500000, mfs: 250000 },
+      floor: { mfj: 10000, single: 10000, hoh: 10000, mfs: 5000 },
+      rate: 0.30,
+    },
+    charitable: { agiFloorPct: 0, cashLimitPct: 0.60, propertyLimitPct: 0.30, carryforwardYears: 5 },
+    itemizedLimitFraction: 0,
+    niit: { rate: 0.038, threshold: { mfj: 250000, single: 200000, hoh: 200000, mfs: 125000 } },
+    additionalMedicare: { rate: 0.009, threshold: { mfj: 250000, single: 200000, hoh: 200000, mfs: 125000 } },
+    selfEmployment: { wageBase: 176100, ssRate: 0.124, medicareRate: 0.029, netEarningsFactor: 0.9235 },
+    amt: {
+      exemption: { mfj: 137000, single: 88100, hoh: 88100, mfs: 68500 },
+      phaseoutStart: { mfj: 1252700, single: 626350, hoh: 626350, mfs: 626350 },
+      phaseoutRate: 0.25,
+      rate28Threshold: { mfj: 239100, single: 239100, hoh: 239100, mfs: 119550 },
+    },
+    qbi: {
+      rate: 0.20,
+      threshold: { mfj: 394600, single: 197300, hoh: 197300, mfs: 197300 },
+      phaseInRange: { mfj: 100000, single: 50000, hoh: 50000, mfs: 50000 },
+      minimumDeduction: 0, minimumQbi: Infinity,
+    },
+    excessBusinessLoss: { mfj: 626000, single: 313000, hoh: 313000, mfs: 313000 },
+    capitalLossLimit: 3000,
+    generalBusinessCredit: { floor: 25000, pct: 0.25 },
+  },
   2026: {
     year: 2026,
     sources: [

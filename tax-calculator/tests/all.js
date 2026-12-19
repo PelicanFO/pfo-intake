@@ -6,3 +6,4 @@ import './strategies.test.js';
 import './site.test.js';
 import './plan.test.js';
 import './years.test.js';
+import './lineitems.test.js';

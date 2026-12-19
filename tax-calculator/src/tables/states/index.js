@@ -17,6 +17,11 @@ export const STATES = {
       'Not modeled: the age-65 retirement income exclusion ($12,000 per person, indexed) and other Louisiana-specific exclusions.',
     ],
     years: {
+      2025: {
+        brackets: { mfj: [[0, 0.03]], single: [[0, 0.03]], hoh: [[0, 0.03]], mfs: [[0, 0.03]] },
+        standardDeduction: { mfj: 25000, single: 12500, hoh: 25000, mfs: 12500 },
+        sources: ['La. R.S. 47:32 (flat 3%)', 'La. R.S. 47:294 (Act 11: $12,500 / $25,000 for 2025)'],
+      },
       2026: {
         brackets: { mfj: [[0, 0.03]], single: [[0, 0.03]], hoh: [[0, 0.03]], mfs: [[0, 0.03]] },
         // LDR emergency rule / RIB 26-005 (Jan 2026): $12,875 single & separate, $25,750 joint & head of household.
@@ -50,6 +55,8 @@ export const STATES = {
     years: { 2026: { brackets: { mfj: [[0, 0]], single: [[0, 0]], hoh: [[0, 0]], mfs: [[0, 0]] }, standardDeduction: { mfj: 0, single: 0, hoh: 0, mfs: 0 }, sources: [] } },
   },
 };
+
+for (const code of ['TX', 'CUSTOM', 'NONE']) STATES[code].years[2025] = STATES[code].years[2026];
 
 const STATE_ASSUMED_INFLATION = 0.025;
 
