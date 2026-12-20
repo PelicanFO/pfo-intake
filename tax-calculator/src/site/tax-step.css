@@ -529,6 +529,7 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .tx-wf-sub { font-weight: 600; }
 .tx-wf-sub > span { font-weight: 600; color: var(--navy); }
 .tx-wf-track .wf-subt { background: var(--navy); opacity: .75; }
+.tx-wf-good > span, .tx-wf-row.tx-wf-good > b { color: var(--green); }
 .tx-wf-total { border-top: 1px solid var(--border); padding-top: 6px; font-weight: 600; }
 .tx-wf-total > span { font-weight: 600; color: var(--navy); }
 .tx-wf-row b.up { color: var(--green); }
