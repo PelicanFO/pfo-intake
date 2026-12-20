@@ -604,13 +604,10 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .uw-row > em { font-style: normal; font-size: 11.5px; color: var(--text-muted, #6b7280); white-space: nowrap; }
 .uw-track { position: relative; height: 16px; }
 .uw-track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
-.uw-track .uw-saved { background: #7fa3bf; }
-.uw-track .uw-cost { background: #d9a79b; }
+.uw-track .uw-saved, .uw-track .uw-acct, .uw-track .uw-grow { background: #b8bec6; }
+.uw-track .uw-sub { background: #7c848e; }
 .uw-track .uw-net { background: var(--green); }
-.uw-track .uw-acct { background: #d6b77c; }
-.uw-track .uw-grow { background: #a9c9a0; }
-.uw-track .uw-sub { background: var(--navy); opacity: .75; }
-.uw-track .uw-recap { background: #c0544c; }
+.uw-track .uw-cost, .uw-track .uw-recap { background: #c0544c; }
 .uw-group { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #6b7280); margin-top: 10px; }
 .uw-group:first-child { margin-top: 0; }
 .uw-total > span, .uw-total > b { font-weight: 600; color: var(--navy); }
@@ -619,3 +616,13 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .uw-end > span, .uw-end > b { font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--green); }
 .uw-end.uw-behind > span, .uw-end.uw-behind > b { color: var(--red-s); }
 @media (max-width: 700px) { .uw-row { grid-template-columns: minmax(0, 1fr) 90px; } .uw-track { grid-column: 1 / 3; grid-row: 2; } .uw-row > em { grid-column: 1 / 3; } }
+
+/* LEAP growth chart: grey, green and red only (account and total in greys, recapture marker red). */
+.tx-leapg .ic-line.ic-a, .tx-leapg .ic-dot.ic-a { stroke: #9aa1aa; } .tx-leapg .ic-dot.ic-a, .tx-leapg .ic-end.ic-a { fill: #6b737d; }
+.tx-leapg .ic-band.ic-a { fill: rgba(140,148,158,.14); }
+.tx-leapg .ic-line.ic-c, .tx-leapg .ic-line.ic-c.lc-total, .tx-leapg .ic-dot.ic-c { stroke: #5f6670; } .tx-leapg .ic-dot.ic-c, .tx-leapg .ic-end.ic-c { fill: #5f6670; }
+.tx-leapg .ic-band.ic-c { fill: rgba(95,102,112,.12); }
+.tx-leapg .ic-key.ic-a { background: #9aa1aa; } .tx-leapg .ic-key.ic-c, .tx-leapg .ic-key.lc-key-total { background: #5f6670; }
+.tx-leapg .lc-mark { stroke: #c0544c; } .tx-leapg .lc-mark-dot { fill: #c0544c; }
+.tx-leapg .lc-ref { stroke: #c0544c; } .tx-leapg .lc-ref-end { fill: #c0544c; } .tx-leapg .ic-key.lc-key-ref { border-top-color: #c0544c; }
+.tx-leapg .gc-legend .ic-key.lc-key-ref { border-top: 2px dashed #c0544c; height: 0; background: none; }
