@@ -1675,9 +1675,9 @@ export function recaptureRepaid({ savings, recapture, rate = AML.rate }) {
 const yrsText = (be) => (be < 10 ? be.toFixed(1).replace(/\.0$/, '') : String(Math.round(be)));
 
 /**
- * "If you unwind after 15 years", in three parts (Jack, 2026-12-18): today (tax saved − contribution & admin
- * fee = net tax savings, the only money there is to invest; + the account = starting position), after 15
- * years (each grows; the account net of the DRO servicing interest) and at unwind (− recapture = ahead).
+ * "If you unwind after 15 years", in two parts (Jack, 2026-12-18/19): today (tax saved − contribution & admin
+ * fee = net tax savings, in green, the only money there is to invest; + the account = starting position), and
+ * at unwind (each grows, the account net of the DRO servicing interest, − recapture = ahead).
  */
 function unwindHTML({ acct, savings, recapture, contribution }) {
   const { rate, dro, years: T } = AML;
@@ -1687,18 +1687,15 @@ function unwindHTML({ acct, savings, recapture, contribution }) {
     ['Today', [
       { label: 'Tax saved this year', v: savings + contribution },
       { label: 'Contribution & Admin Fee', v: -contribution },
-      { label: 'Net tax savings (invested)', sub: true },
+      { label: 'Net tax savings (invested)', sub: true, good: true },
       { label: 'Asset Management LLC account', v: acct },
       { label: 'Starting position', sub: true },
     ]],
-    [`After ${T} years at ${pctOf(rate)}`, [
+    [`At unwind after ${T} years (${pctOf(rate)} a year)`, [
       { label: 'Growth on the net tax savings', v: savings * (Math.pow(1 + rate, T) - 1) },
       // The account grows at the return; the DRO servicing taken off it each year is the leverage's interest cost.
       { label: 'Growth on the account', v: acct * (Math.pow(1 + rate, T) - 1) },
       { label: `Interest expense (DRO servicing, ${pctOf(dro)} a year)`, v: -(acct * (Math.pow(1 + rate, T) - Math.pow(1 + rate - dro, T))) },
-      { label: `Value at ${T} years`, sub: true },
-    ]],
-    ['At unwind', [
       { label: 'Recapture tax on unwinding', v: -recapture },
     ]],
   ];
@@ -1713,7 +1710,7 @@ function unwindHTML({ acct, savings, recapture, contribution }) {
   const bar = (from, to, cls) => `<i class="${cls}" style="left:${pos(Math.min(from, to)).toFixed(2)}%;width:${Math.max(0.4, Math.abs(to - from) / span * 100).toFixed(2)}%"></i>`;
   const sign = (v, plain) => `${v < 0 ? '−' : plain ? '' : '+'}${money(Math.abs(v)).replace('−', '')}`;
   const row = (x) => (x.sub
-    ? `<div class="tx-wf-row tx-wf-sub"><span>${esc(x.label)}</span><div class="tx-wf-track">${bar(0, x.v, 'wf-subt')}</div><b class="${x.v < 0 ? 'down' : ''}">${sign(x.v, true)}</b></div>`
+    ? `<div class="tx-wf-row tx-wf-sub${x.good && x.v > 0 ? ' tx-wf-good' : ''}"><span>${esc(x.label)}</span><div class="tx-wf-track">${bar(0, x.v, x.good && x.v > 0 ? 'wf-net' : 'wf-subt')}</div><b class="${x.v < 0 ? 'down' : x.good ? 'up' : ''}">${sign(x.v, true)}</b></div>`
     : `<div class="tx-wf-row"><span>${esc(x.label)}</span><div class="tx-wf-track">${bar(x.from, x.to, x.v < 0 ? 'wf-neg' : 'wf-pos')}</div><b class="${x.v < 0 ? 'down' : ''}">${sign(x.v)}</b></div>`);
   return `<div class="tx-unwind"><h4>If you unwind after ${T} years</h4>
     <div class="tx-wf" role="img" aria-label="After unwinding at ${T} years: ${net < 0 ? 'behind by' : 'ahead by'} ${money(Math.abs(net))}">
