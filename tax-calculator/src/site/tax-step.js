@@ -1671,10 +1671,10 @@ function setAml(el) {
 
 /** Extra tax if `gain` of long-term capital gain is added to the client's no-planning return. */
 /**
- * Tax on unwinding LEAP: the K-1 losses come back as income on this year's no-planning return (2026-12-19,
- * from the GFX documents): the business-income K-1 as ordinary trading income (GFX I: §475(f) forex,
- * ordinary, net investment income), the capital-gain K-1 as short-term gain (GFX II: a short-term capital
- * loss reversed by trading gains). A plain number is taxed as long-term gain (the rule before).
+ * Tax on unwinding LEAP: each part of the K-1 loss comes back taxed like the income it offset (Jack, 2026-12-20):
+ * loss that offset business or other ordinary income → ordinary income (regular rates); loss that offset
+ * short-term gains → short-term gain (ordinary rates); loss that offset long-term gains → long-term rates.
+ * A plain number is taxed as long-term gain.
  */
 export function recaptureTax(a, gain) {
   const g = typeof gain === 'number' ? { longTerm: gain } : (gain || {});
@@ -1684,7 +1684,7 @@ export function recaptureTax(a, gain) {
   const rules = normalizeRules(a.model.rules);
   const s = JSON.parse(JSON.stringify(none.situation));
   const before = computeReturn(JSON.parse(JSON.stringify(none.situation)), rules, { ledger: false }).totals.total;
-  s.income.interest += ordinary;   // ordinary income that is also net investment income (no QBI, no SE tax)
+  s.income.otherOrdinary += ordinary;   // regular income, as the business income it offset (no SE tax, no QBI)
   s.income.stcg += shortTerm;
   s.income.ltcg += longTerm;
   return Math.max(0, computeReturn(s, rules, { ledger: false }).totals.total - before);
@@ -1696,13 +1696,25 @@ export function leapFacts(res, a) {
   const sit = res.situation;
   const bizK1 = add(sit.businessLosses.filter((x) => x.id === 'leap')), cgK1 = add(sit.capitalLosses.filter((x) => x.id === 'leap-cg'));
   const k1 = bizK1 + cgK1;
+  // What the capital-gain K-1 offset, in the return's netting order: long-term gains (after other capital
+  // losses), then short-term gains, then up to the yearly limit of ordinary income. Any loss carried forward
+  // offset nothing yet; it is counted with long-term (it was sized against long-term gains).
+  const otherCap = add(sit.capitalLosses.filter((x) => x.id !== 'leap-cg'));
+  const lim = federalTables(sit.year).capitalLossLimit || 3000;
+  let left = cgK1;
+  const take = (room) => { const v = Math.min(left, Math.max(0, room)); left -= v; return v; };
+  const ltRoom = sit.income.ltcg - otherCap;
+  const offset = { longTerm: take(ltRoom), shortTerm: 0, ordinary: 0 };
+  offset.shortTerm = take(sit.income.stcg + Math.min(0, ltRoom));
+  offset.ordinary = take(lim);
+  offset.longTerm += left;
   const leapCosts = res.costs.filter((c) => c.strategy === 'leap');
   return {
     k1,
     contribution: add(leapCosts.filter((c) => c.kind === 'contribution')),
     acct: add(leapCosts.filter((c) => c.kind === 'asset')),
-    bizK1, cgK1,
-    recapture: recaptureTax(a, { ordinary: bizK1, shortTerm: cgK1 }),
+    bizK1, cgK1, offset,
+    recapture: recaptureTax(a, { ordinary: bizK1 + offset.ordinary, shortTerm: offset.shortTerm, longTerm: offset.longTerm }),
   };
 }
 
