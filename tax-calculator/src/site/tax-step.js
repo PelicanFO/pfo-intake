@@ -1818,7 +1818,7 @@ function amlGrowth({ acct, savings, recapture, contribution }) {
     : be === 0 ? `<b>Recapture covered today</b> by the ${money(savings)} of tax savings, plus the ${money(acct)} account.`
     : `<b>Recapture repaid in about ${yrsText(be)} years</b> by the invested tax savings, with the account (${money(accVals[at])} at ${years} years) on top.`}</p>` : '';
   const unwind = recapture > 0.5 ? unwindHTML({ acct, savings, recapture, contribution }) : '';
-  return { sub: '', html: `<div class="tx-gwrap"><div class="tx-gchart">${lineChart({ years, series, marker })}${legend}</div>${table}</div>${beNote}${unwind}` };
+  return { sub: '', html: `<div class="tx-gwrap tx-leapg"><div class="tx-gchart">${lineChart({ years, series, marker })}${legend}</div>${table}</div>${beNote}${unwind}` };
 }
 const growthCard = (title, sub, html) => `<section class="tx-card tx-growth-card"><div class="tx-card-head"><h3>${esc(title)}</h3></div><p class="tx-gsub">${esc(sub)}</p>${html}</section>`;
 
