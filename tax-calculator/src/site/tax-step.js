@@ -20,7 +20,7 @@ import { stateCodeFor, stateTables } from '../tables/states/index.js';
 import { federalTables } from '../tables/federal.js';
 import { money, pct } from '../engine/ledger.js';
 import { augustaRule, familyPayroll, FOUNDATIONAL_PARAMS, entityOf } from './foundational.js';
-import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_SCOPES, ITEM_KINDS, INCOME_KINDS, lineItemsOf, baseIncomeItems } from './plan.js';
+import { planContext, computePlan, recommendedPlan, scenarioFor, attribution, prune, normalize, ITEM_SCOPES, ITEM_KINDS, INCOME_KINDS, BASE_KINDS, lineItemsOf, baseIncomeItems } from './plan.js';
 import { beforeAfter, short, investChart, realisticPath, contributionPath, lineChart } from './charts.js';
 import { form1040HTML, form1040Lines, FORM1040_CSS } from './form1040.js';
 import { trancheValue } from './years.js';
@@ -645,6 +645,35 @@ const KIND_GROUPS = [
   ['Other', ['cost']]];
 const SCOPE_LABEL = { plan: 'Whole plan', db: 'Owner\'s Benefit Plan', augusta: 'Augusta Rule', payroll: 'Family Payroll', roth: 'Roth Conversion', film: 'Film', charitable: 'Charitable', leap: 'LEAP' };
 
+/**
+ * Why a line item doesn't change the no-planning 1040, by item index ('' when it does): a child tax
+ * credit phased out by income, itemized deductions below the standard deduction, a planning item.
+ */
+export function lineItemNotes(fd) {
+  const items = lineItemsOf(fd.__tax || {});
+  if (!items.length) return [];
+  let R = null, fs = 'mfj';
+  try {
+    const a = analyze(withAutoDb(fd));
+    if (a.income > 0) { R = a.comparison.blocks.base.scenarios.none.return; fs = a.model.profile.filingStatus; }
+  } catch (e) { R = null; }
+  const start = fs === 'mfj' ? 400000 : 200000;
+  const ctc = items.filter((d) => d.kind === 'childCredit').reduce((t, d) => t + num(d.amount), 0);
+  const cut = R ? 50 * Math.ceil(Math.max(0, R.agi - start) / 1000) : 0;
+  return items.map((d) => {
+    if (!num(d.amount)) return '';
+    if (!BASE_KINDS.includes(d.kind)) return 'Planning item: shows on the with-planning 1040.';
+    if (!R) return '';
+    if (d.kind === 'childCredit' && cut > 0) return cut >= ctc ? `Phased out: income is over ${money(start)} ($50 less per $1,000 over).` : `Reduced by ${money(cut)}: income is over ${money(start)}.`;
+    if ((d.kind === 'mortgage' || d.kind === 'charityCash') && R.usedStandard) return 'Under the standard deduction, so no effect.';
+    return '';
+  });
+}
+function showLineItemNotes(el, fd) {
+  const notes = lineItemNotes(fd);
+  el.querySelectorAll('[data-tx-li-note]').forEach((n) => { n.textContent = notes[+n.dataset.txLiNote] || ''; });
+}
+
 /** Editor rows for the line items whose scope is in `scopes`; "+ Add" creates one with `addScope`. */
 function lineItemsEditorHTML(saved, { scopes = ITEM_SCOPES, addScope = 'plan', cls = '' } = {}) {
   const opts = (map, cur) => Object.entries(map).map(([v, l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -653,7 +682,8 @@ function lineItemsEditorHTML(saved, { scopes = ITEM_SCOPES, addScope = 'plan', c
       <span class="tx-input"><input type="text" data-tx-li="${i}:label" value="${esc(d.label || '')}" placeholder="Description" aria-label="Description"></span>
       <span class="tx-input tx-money"><input type="text" inputmode="decimal" data-money data-tx-li="${i}:amount" value="${esc(commas(num(d.amount)))}" placeholder="0" aria-label="Amount"></span>
       <span class="tx-input"><select data-tx-li="${i}:scope" aria-label="Applies to">${opts(SCOPE_LABEL, d.scope)}</select></span>
-      <button type="button" class="tx-ded-del" data-tx-li-del="${i}" aria-label="Remove line item">×</button></div>`).join('');
+      <button type="button" class="tx-ded-del" data-tx-li-del="${i}" aria-label="Remove line item">×</button>
+      <small class="tx-li-note" data-tx-li-note="${i}"></small></div>`).join('');
   return `<div class="tx-li ${cls}"><div class="tx-li-head"><h3>Line items</h3><button type="button" class="btn btn-sm tx-li-add" data-tx-li-add="${addScope}">+ Add line item</button></div>
     ${rows || '<p class="tx-li-empty">Income (e.g. stock options), deductions, credits or costs.</p>'}</div>`;
 }
@@ -766,6 +796,7 @@ export function renderTaxStep(root, fd, handlers) {
   const draw = () => {
     const f = effective();
     const a = analyze(f);
+    showLineItemNotes(optionsEl, f);
     headEl.innerHTML = docHeadHTML(a, handlers.clientName);
     if (view === '1040' && a.income > 0) {
       resultsEl.innerHTML = draftsHTML(form1040Drafts(f, handlers.clientName));
@@ -784,7 +815,7 @@ export function renderTaxStep(root, fd, handlers) {
     resultsEl.innerHTML = resultsHTML(P, tips, f) + earlierYearsHTML(f) + (handlers.yearsSummary ? planYearsHTML(handlers.yearsSummary(f), planYearOf(f)) : '');
     builderEl.innerHTML = builderHTML(P, tips);
   };
-  const drawOptions = () => { const f = effective(); optionsEl.innerHTML = optionsHTML(intakeToModel(f), f.__tax || {}, fd); };
+  const drawOptions = () => { const f = effective(); optionsEl.innerHTML = optionsHTML(intakeToModel(f), f.__tax || {}, fd); showLineItemNotes(optionsEl, f); };
   const built = intakeToModel(effective());
   drawOptions();
   draw();
@@ -807,7 +838,7 @@ export function renderTaxStep(root, fd, handlers) {
     const pr = e.target.closest('[data-tx-draft-print]');
     if (pr) {
       const D = form1040Drafts(effective(), handlers.clientName);
-      const ids = pr.dataset.txDraftPrint === 'both' ? ['none', 'plan'] : [draftTab];
+      const ids = pr.dataset.txDraftPrint === 'both' ? ['none', 'plan', 'compare'] : [draftTab];
       handlers.print(form1040Document(D, ids));
       return;
     }
@@ -1576,7 +1607,7 @@ export function renderTaxDetail(root, fdIn, _from = {}, handlers) {
       ${growthSectionHTML(P, fd)}
       <section class="tx-card"><h3>How it's calculated</h3>${how}</section>`;
   };
-  const drawOptions = () => { const f = effective(); optionsEl.innerHTML = optionsHTML(intakeToModel(f), f.__tax || {}, f, { addScope }); };
+  const drawOptions = () => { const f = effective(); optionsEl.innerHTML = optionsHTML(intakeToModel(f), f.__tax || {}, f, { addScope }); showLineItemNotes(optionsEl, f); };
   draw();
   drawOptions();
 
@@ -1639,13 +1670,23 @@ function setAml(el) {
 }
 
 /** Extra tax if `gain` of long-term capital gain is added to the client's no-planning return. */
+/**
+ * Tax on unwinding LEAP: the K-1 losses come back as income on this year's no-planning return (2026-12-19,
+ * from the GFX documents): the business-income K-1 as ordinary trading income (GFX I: §475(f) forex,
+ * ordinary, net investment income), the capital-gain K-1 as short-term gain (GFX II: a short-term capital
+ * loss reversed by trading gains). A plain number is taxed as long-term gain (the rule before).
+ */
 export function recaptureTax(a, gain) {
-  if (!(gain > 0.5)) return 0;
+  const g = typeof gain === 'number' ? { longTerm: gain } : (gain || {});
+  const ordinary = Math.max(0, +g.ordinary || 0), shortTerm = Math.max(0, +g.shortTerm || 0), longTerm = Math.max(0, +g.longTerm || 0);
+  if (!(ordinary + shortTerm + longTerm > 0.5)) return 0;
   const none = a.comparison.blocks.base.scenarios.none;
   const rules = normalizeRules(a.model.rules);
   const s = JSON.parse(JSON.stringify(none.situation));
   const before = computeReturn(JSON.parse(JSON.stringify(none.situation)), rules, { ledger: false }).totals.total;
-  s.income.ltcg += gain;
+  s.income.interest += ordinary;   // ordinary income that is also net investment income (no QBI, no SE tax)
+  s.income.stcg += shortTerm;
+  s.income.ltcg += longTerm;
   return Math.max(0, computeReturn(s, rules, { ledger: false }).totals.total - before);
 }
 
@@ -1653,13 +1694,15 @@ export function recaptureTax(a, gain) {
 export function leapFacts(res, a) {
   const add = (xs) => xs.reduce((t, x) => t + (+x.amount || 0), 0);
   const sit = res.situation;
-  const k1 = add(sit.businessLosses.filter((x) => x.id === 'leap')) + add(sit.capitalLosses.filter((x) => x.id === 'leap-cg'));
+  const bizK1 = add(sit.businessLosses.filter((x) => x.id === 'leap')), cgK1 = add(sit.capitalLosses.filter((x) => x.id === 'leap-cg'));
+  const k1 = bizK1 + cgK1;
   const leapCosts = res.costs.filter((c) => c.strategy === 'leap');
   return {
     k1,
     contribution: add(leapCosts.filter((c) => c.kind === 'contribution')),
     acct: add(leapCosts.filter((c) => c.kind === 'asset')),
-    recapture: recaptureTax(a, k1),
+    bizK1, cgK1,
+    recapture: recaptureTax(a, { ordinary: bizK1, shortTerm: cgK1 }),
   };
 }
 
@@ -1691,34 +1734,44 @@ export function unwindRows({ acct, savings, recapture, contribution }) {
     T, rate, ahead: value - recapture,
     groups: [
       ['Today', [
-        { label: 'Tax saved', v: savings + contribution },
-        { label: 'Less contribution + Admin Fee', v: -contribution },
-        { label: 'Net tax savings', v: savings, total: true, good: true },
-        { label: 'Plus Asset Management LLC account', v: acct },
-        { label: 'Starting position', v: savings + acct, total: true },
+        { label: 'Tax saved', v: savings + contribution, kind: 'saved' },
+        { label: 'Less contribution + Admin Fee', v: -contribution, kind: 'cost' },
+        { label: 'Net tax savings', v: savings, total: true, good: true, kind: 'net' },
+        { label: 'Plus Asset Management LLC account', v: acct, kind: 'acct' },
+        { label: 'Starting position', v: savings + acct, total: true, kind: 'sub' },
       ]],
       [`After ${T} years (${pctOf(rate)} growth)`, [
-        { label: 'Tax savings grow', v: savT - savings, to: savT },
-        { label: 'Account grows, net of interest', v: acctT - acct, to: acctT },
-        { label: `Value at ${T} years`, v: value, total: true },
+        { label: 'Tax savings grow', v: savT - savings, reach: savT, kind: 'grow' },
+        { label: 'Account grows, net of interest', v: acctT - acct, reach: acctT, kind: 'acct' },
+        { label: `Value at ${T} years`, v: value, total: true, kind: 'sub' },
       ]],
       ['At unwind', [
-        { label: 'Recapture tax', v: -recapture },
+        { label: 'Recapture tax', v: -recapture, kind: 'recap' },
       ]],
     ],
   };
 }
+// Jack's lines, each with a bar: steps float from the running total, subtotals start at zero.
 function unwindHTML(f) {
   const u = unwindRows(f);
+  let cum = 0;
+  const pts = [0];
+  const groups = u.groups.map(([title, rows]) => [title, rows.filter((x) => x.total || Math.abs(x.v) > 0.5).map((x) => {
+    if (x.total) return { ...x, from: 0, to: x.v };
+    const from = cum; cum += x.v; pts.push(cum); return { ...x, from, to: cum };
+  })]).filter(([, rows]) => rows.some((x) => Math.abs(x.v) > 0.5));
+  pts.push(u.ahead);
+  const lo = Math.min(0, ...pts), hi = Math.max(1, ...pts), span = hi - lo;
+  const pos = (v) => ((v - lo) / span) * 100;
+  const bar = (from, to, cls) => `<i class="${cls}" style="left:${pos(Math.min(from, to)).toFixed(2)}%;width:${Math.max(0.4, Math.abs(to - from) / span * 100).toFixed(2)}%"></i>`;
   const amt = (v, total) => `${v < 0 ? '−' : total ? '' : '+'}${money(Math.abs(v))}`;
-  const row = (x) => `<tr class="${x.total ? 'uw-total' : ''}${x.good && x.v > 0 ? ' uw-good' : ''}"><th scope="row">${esc(x.label)}</th>
-    <td class="${x.v < 0 ? 'down' : ''}">${amt(x.v, x.total)}</td><td class="uw-to">${x.to !== undefined ? `→ ${money(x.to)}` : ''}</td></tr>`;
-  const body = u.groups.filter(([, rows]) => rows.some((x) => Math.abs(x.v) > 0.5))
-    .map(([title, rows]) => `<tr class="uw-group"><th colspan="3">${esc(title)}</th></tr>${rows.filter((x) => x.total || Math.abs(x.v) > 0.5).map(row).join('')}`).join('');
+  const row = (x) => `<div class="uw-row${x.total ? ' uw-total' : ''}${x.good && x.v > 0 ? ' uw-good' : ''}"><span>${esc(x.label)}</span>
+    <div class="uw-track">${bar(x.from, x.to, `uw-${x.kind}`)}</div><b class="${x.v < 0 ? 'down' : ''}">${amt(x.v, x.total)}</b><em>${x.reach !== undefined ? `→ ${money(x.reach)}` : ''}</em></div>`;
+  const body = groups.map(([title, rows]) => `<div class="uw-group">${esc(title)}</div>${rows.map(row).join('')}`).join('');
   return `<div class="tx-unwind"><h4>If you unwind after ${u.T} years</h4>
-    <table class="tx-uw"><tbody>${body}
-      <tr class="uw-end ${u.ahead < 0 ? 'uw-behind' : ''}"><th scope="row">${u.ahead < 0 ? 'Behind after unwinding' : 'Ahead after unwinding'}</th><td>${u.ahead < 0 ? '−' : ''}${money(Math.abs(u.ahead))}</td><td></td></tr>
-    </tbody></table></div>`;
+    <div class="tx-uw" role="img" aria-label="After unwinding at ${u.T} years: ${u.ahead < 0 ? 'behind by' : 'ahead by'} ${money(Math.abs(u.ahead))}">${body}
+      <div class="uw-row uw-end${u.ahead < 0 ? ' uw-behind' : ''}"><span>${u.ahead < 0 ? 'Behind after unwinding' : 'Ahead after unwinding'}</span><div class="uw-track">${bar(0, u.ahead, u.ahead < 0 ? 'uw-recap' : 'uw-net')}</div><b>${u.ahead < 0 ? '−' : ''}${money(Math.abs(u.ahead))}</b><em></em></div>
+    </div></div>`;
 }
 
 function amlGrowth({ acct, savings, recapture, contribution }) {
@@ -1813,15 +1866,15 @@ export function form1040Drafts(fdIn, clientName = '') {
   const none = a.comparison.blocks.base.scenarios.none;
   const draft = (id, label, res, i, extra = {}) => ({ id, label, ...extra, html: form1040HTML(res, { ...info, ...i }), email: form1040HTML(res, { ...info, ...i }, { email: true }) });
   // version / sub: the heading each draft gets in the email, so it's clear which one is which.
-  const drafts = [{ ...draft('none', 'No planning', none, { scenario: 'Draft · no planning' },
-    { version: 'No planning', sub: 'No tax strategies: standard items only.' }), lines: form1040Lines(none).lines }];
+  // Every 1040 says plainly whether it is with or without planning (title band, tab, email heading).
+  const drafts = [{ ...draft('none', 'Without planning', none, { scenario: 'Draft · without planning', title: 'WITHOUT PLANNING' },
+    { version: 'Without planning', sub: 'No tax strategies: standard items only.' }), lines: form1040Lines(none).lines }];
   if (P.mode !== 'none' && (P.plan.savings > 0.5 || (fd.__tax || {}).plan)) {
     const names = planNames(P.sel).join(' + ');
-    const label = `With ${names}`;
-    drafts.push({ ...draft('plan', label, P.plan.res, { scenario: `Draft · ${label.toLowerCase()}` },
+    drafts.push({ ...draft('plan', 'With planning', P.plan.res, { scenario: `Draft · with planning: ${names}`, title: `WITH PLANNING: ${names}` },
       { version: 'With planning', sub: `Selected strategies: ${names}.` }), lines: form1040Lines(P.plan.res).lines });
-    drafts.push(draft('compare', 'Side by side', [none, P.plan.res], { scenario: `Draft · no planning vs. ${label.toLowerCase()}`, columns: ['No planning', 'With plan'] },
-      { tab: 'Side by side', version: 'Side by side: no planning vs. with planning', sub: `With planning = ${names}.` }));
+    drafts.push(draft('compare', 'Side by side', [none, P.plan.res], { scenario: `Draft · without planning vs. with planning (${names})`, title: 'SIDE BY SIDE: WITHOUT vs. WITH PLANNING', columns: ['Without planning', 'With planning'] },
+      { tab: 'Side by side', version: 'Side by side: without vs. with planning', sub: `With planning = ${names}. The Change column shows each difference.` }));
   }
   return { client: name, year: a.model.year, drafts, summary: planReportHTML(fd, P, a, name), css: FORM1040_CSS, hasPlan: drafts.length > 1, advisorEmail: String(fd.advisor_email || '').trim() };
 }
@@ -1920,7 +1973,7 @@ export function planReportHTML(fd, P, a, clientName = '') {
       const savings = P.sel.adv.length === 1 && share ? share.amount : plan.savings;
       if (lf.recapture > 0.5) {
         const u = unwindRows({ ...lf, savings });
-        const line = (x) => `<tr>${td(x.total ? `<b>${esc(x.label)}</b>` : esc(x.label), x.good ? 'color:#1a7a3c;' : '')}${num(`${x.total ? '<b>' : ''}${x.v < 0 ? '−' : x.total ? '' : '+'}${money(Math.abs(x.v))}${x.total ? '</b>' : ''}`, x.good ? 'color:#1a7a3c;' : x.v < 0 ? 'color:#b80008;' : '')}${num(x.to !== undefined ? `→ ${money(x.to)}` : '', 'color:#888;')}</tr>`;
+        const line = (x) => `<tr>${td(x.total ? `<b>${esc(x.label)}</b>` : esc(x.label), x.good ? 'color:#1a7a3c;' : '')}${num(`${x.total ? '<b>' : ''}${x.v < 0 ? '−' : x.total ? '' : '+'}${money(Math.abs(x.v))}${x.total ? '</b>' : ''}`, x.good ? 'color:#1a7a3c;' : x.v < 0 ? 'color:#b80008;' : '')}${num(x.reach !== undefined ? `→ ${money(x.reach)}` : '', 'color:#888;')}</tr>`;
         out += table(h(`LEAP: if you unwind after ${u.T} years`) + u.groups.map(([t, list]) => `<tr>${td(esc(t), 'font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#888;')}${td('')}${td('')}</tr>${list.filter((x) => x.total || Math.abs(x.v) > 0.5).map(line).join('')}`).join('')
           + `<tr>${td(`<b>${u.ahead < 0 ? 'Behind' : 'Ahead'} after unwinding</b>`)}${num(`<b>${u.ahead < 0 ? '−' : ''}${money(Math.abs(u.ahead))}</b>`, `color:${u.ahead < 0 ? '#b80008' : '#1a7a3c'};`)}${td('')}</tr>`, 80);
       }
@@ -1931,7 +1984,7 @@ export function planReportHTML(fd, P, a, clientName = '') {
 const num0 = (v) => +v || 0;
 
 /** A complete HTML document with the chosen drafts (for printing / PDF and for email). */
-export function form1040Document(D, ids = ['none', 'plan'], title = '', { summary = true } = {}) {
+export function form1040Document(D, ids = ['none', 'plan', 'compare'], title = '', { summary = true } = {}) {
   const list = D.drafts.filter((d) => ids.includes(d.id));
   const lead = summary && D.summary ? `<div class="tx-report-page">${D.summary}</div>` : '';
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>${esc(title || `Draft Form 1040 — ${D.client}`)}</title><style>${D.css}
@@ -1962,7 +2015,7 @@ function draftsHTML(D) {
       <button type="button" class="btn btn-sm" data-tx-view="plan">← Tax plan</button>
       <div class="tx-seg tx-seg-sm">${tabs}</div>
       <div class="tx-draft-actions"><button type="button" class="btn btn-sm" data-tx-draft-print="one">Download PDF</button>
-        ${D.hasPlan ? '<button type="button" class="btn btn-sm" data-tx-draft-print="both">Download both</button>' : ''}
+        ${D.hasPlan ? '<button type="button" class="btn btn-sm" data-tx-draft-print="both">Download all three</button>' : ''}
         <button type="button" class="btn btn-sm btn-primary" data-tx-draft-email>Email drafts</button></div></div>
     ${draftEmailOpen ? `<div class="tx-draft-email"><input type="email" data-tx-draft-to placeholder="Email address" value="${esc(draftEmailTo ?? D.advisorEmail ?? '')}" aria-label="Send to">
       <button type="button" class="btn btn-sm btn-primary" data-tx-draft-send>Send</button><span class="tx-draft-status"></span></div>` : ''}
@@ -2025,8 +2078,9 @@ export function yearSnapshot(fdIn, clientName = '', { drafts: withDrafts = true 
     recommended: { names: planNames(P.rec), savings: P.recPlan.savings },
     shown: { savings: pick.savings, baseline: pick.baseline },
     lineItems: lineItemsOf(fd.__tax || {}).map((d) => ({ kind: d.kind, label: d.label, amount: d.amount, scope: d.scope })),
-    // The no-planning and with-plan drafts (the side-by-side view is built from these two, so it isn't kept).
-    drafts: D ? D.drafts.filter((d) => d.id !== 'compare').map((d) => ({ id: d.id, label: d.label, tab: d.tab || '', html: d.html })) : [],
+    leap: P.sel.adv.includes('leap') && P.plan.res ? (({ k1, bizK1, cgK1, contribution, acct, recapture }) => ({ k1, bizK1, cgK1, contribution, acct, recapture }))(leapFacts(P.plan.res, a)) : null,
+    // The 1040 drafts: without planning, with planning and the side by side.
+    drafts: D ? D.drafts.map((d) => ({ id: d.id, label: d.label, tab: d.tab || '', html: d.html })) : [],
   };
 }
 
