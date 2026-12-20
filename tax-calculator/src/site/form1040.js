@@ -98,6 +98,7 @@ export const FORM1040_CSS = `
 .f1040 .fw{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:0}
 .f1040 .fw span{transform:rotate(-30deg);font-size:120px;font-weight:700;color:rgba(184,0,8,.08);letter-spacing:.08em;white-space:nowrap}
 .f1040 .fb{position:relative;z-index:1}
+.f1040 .fplan{background:#0f2535;color:#fff;font-weight:700;text-align:center;padding:7px 10px;font-size:15px;letter-spacing:.02em}
 .f1040 .fdraft{background:#b80008;color:#fff;font-weight:700;text-align:center;padding:6px 10px;font-size:12px;letter-spacing:.02em}
 .f1040 .fhead{display:grid;grid-template-columns:120px 1fr 120px;border-bottom:2px solid #111}
 .f1040 .fhead>div{padding:6px 8px}
@@ -171,9 +172,9 @@ export function form1040HTML(resIn, info, { email = false } = {}) {
   const S = (sch, k) => (F) => (F.schedules[sch] ? F.schedules[sch][k] || 0 : null);
   const draft = 'DRAFT — FOR ILLUSTRATION ONLY. NOT A TAX RETURN. DO NOT FILE OR USE FOR ANY TAX PURPOSE.';
   const fsBox = Object.entries(FS).map(([k, v]) => `<span>${k === info.filingStatus ? '☒' : '☐'} ${esc(v)}</span>`).join('');
-  const head = two ? `<tr class="h"><td></td><td></td>${(info.columns || ['No planning', 'With plan']).map((c) => `<td class="v">${esc(c)}</td>`).join('')}<td class="v c">Change</td></tr>` : '';
+  const head = two ? `<tr class="h"><td></td><td></td>${(info.columns || ['Without planning', 'With planning']).map((c) => `<td class="v">${esc(c)}</td>`).join('')}<td class="v c">Change</td></tr>` : '';
   const cols = 2 + Fs.length + (two ? 1 : 0);
-  const eHead = two ? `<tr><td></td><td></td>${[...(info.columns || ['No planning', 'With plan']), 'Change'].map((c) => `<td align="right"><b>${esc(c)}</b></td>`).join('')}</tr>` : '';
+  const eHead = two ? `<tr><td></td><td></td>${[...(info.columns || ['Without planning', 'With planning']), 'Change'].map((c) => `<td align="right"><b>${esc(c)}</b></td>`).join('')}</tr>` : '';
   const table = (rows) => (email ? `${eHead}${rowsHTML(Fs, rows, true)}` : `<table>${head}${rowsHTML(Fs, rows)}</table>`);
   const sec = (label, rows) => (email ? `<tr><td colspan="${cols}" style="${E.sec}">${label}</td></tr>${table(rows)}` : `<div class="fsec"><div class="fsl">${label}</div>${table(rows)}</div>`);
   const schedHead = (t) => (email ? `<tr><td colspan="${cols}" style="${E.sec}">${t}</td></tr>` : `<div class="fsched">${t}</div>`);
@@ -288,12 +289,14 @@ export function form1040HTML(resIn, info, { email = false } = {}) {
   if (email) {
     return `<table cellpadding="3" cellspacing="0" style="width:100%;max-width:${two ? 820 : 680}px;border:1px solid #111;border-collapse:collapse;margin:0 auto 24px;background:#fff;font:12px Arial,sans-serif;color:#111;">
       <tr><td colspan="${cols}" style="background:#b80008;color:#fff;font:bold 12px Arial,sans-serif;text-align:center;padding:7px;">${draft}</td></tr>
+      ${info.title ? `<tr><td colspan="${cols}" style="background:#0f2535;color:#fff;font:bold 15px Arial,sans-serif;text-align:center;padding:8px;">${esc(info.title)}</td></tr>` : ''}
       <tr><td colspan="${cols}" style="padding:8px;font:12px Arial,sans-serif;color:#111;border-bottom:2px solid #111;"><b style="font-size:20px;">Form 1040 · ${esc(info.year)}</b> &nbsp;U.S. Individual Income Tax Return<br>${esc(info.scenario)}${info.basis ? ` · ${esc(info.basis)}` : ''}<br>${esc(info.name || '')} · ${esc(FS[info.filingStatus] || '')} · SSN XXX-XX-XXXX</td></tr>
       ${sec('Income', income)}${sec('Deductions', deductions)}${sec('Tax and Credits', tax)}${sched.join('')}
       <tr><td colspan="${cols}" style="padding:7px;font:10px Arial,sans-serif;color:#333;border-top:1px solid #111;">${draft}</td></tr></table>`;
   }
   return `<div class="f1040${two ? ' f2' : ''}"><div class="fw"><span>DRAFT</span></div><div class="fb">
     <div class="fdraft">${draft}</div>
+    ${info.title ? `<div class="fplan">${esc(info.title)}</div>` : ''}
     <div class="fhead"><div class="fform">Form<b>1040</b>Department of the Treasury—Internal Revenue Service</div>
       <div class="ftitle"><b>U.S. Individual Income Tax Return</b><small>${esc(info.scenario)}${info.basis ? ` · ${esc(info.basis)}` : ''}</small></div>
       <div class="fyear">${esc(info.year)}</div></div>

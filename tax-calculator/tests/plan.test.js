@@ -121,9 +121,10 @@ suite('LEAP: invested tax savings repay the recapture tax', (t) => {
   const P = planFor({ ...fd, __tax: { ...(fd.__tax || {}), plan: { ...none, adv: ['leap'] } } });
   const lf = leapFacts(P.plan.res, P.a);
   t.ok(lf.k1 > 0 && lf.contribution > 0 && lf.acct > 0, 'LEAP K-1, contribution and account found in the result');
-  const k1Only = recaptureTax(P.a, lf.k1);
-  t.close(lf.recapture, k1Only, 0.01, 'recapture = tax on the K-1 losses as long-term gain');
-  t.ok(lf.recapture > lf.k1 * 0.2 && lf.recapture < lf.k1 * 0.3, `recapture rate ${(lf.recapture / lf.k1 * 100).toFixed(1)}% is the capital-gains rate (20% + 3.8% NIIT + LA)`);
+  t.close(lf.recapture, recaptureTax(P.a, { ordinary: lf.bizK1, shortTerm: lf.cgK1 }), 0.01, 'recapture = business K-1 as ordinary income + capital-gain K-1 as short-term gain');
+  t.ok(lf.recapture > recaptureTax(P.a, lf.k1), 'more than taxing it all as long-term gain (the old rule)');
+  const ord = recaptureTax(P.a, { ordinary: 100000 }), lt = recaptureTax(P.a, 100000);
+  t.ok(ord > 100000 * 0.37 && ord > lt, `ordinary recapture ${(ord / 1000).toFixed(1)}% is at ordinary rates + NIIT`);
 });
 
 suite('Plan: additional deductions (e.g. cost segregation)', (t) => {
@@ -231,12 +232,13 @@ suite('Form 1040 drafts reconcile with the calculation', (t) => {
   t.equal(D0.drafts.map((d) => d.id).join(','), 'none', 'nothing selected: only the no-planning draft');
   const D = form1040Drafts({ ...fd, __tax: { ...(fd.__tax || {}), plan: { ...none, db: true, adv: ['leap'] } } });
   t.equal(D.drafts.map((d) => d.id).join(','), 'none,plan,compare', 'with a plan: both drafts and the side-by-side');
-  t.ok(/No planning/.test(D.drafts[2].html) && /With plan/.test(D.drafts[2].html) && /Change/.test(D.drafts[2].html), 'side-by-side has both columns and the change');
+  t.ok(/Without planning/.test(D.drafts[2].html) && /With planning/.test(D.drafts[2].html) && /Change/.test(D.drafts[2].html), 'side-by-side has both columns and the change');
+  t.ok(/WITHOUT PLANNING/.test(D.drafts[0].html) && /WITH PLANNING: /.test(D.drafts[1].html) && /SIDE BY SIDE: WITHOUT vs. WITH PLANNING/.test(D.drafts[2].html), 'each 1040 titled with or without planning');
   t.ok(/DRAFT — FOR ILLUSTRATION ONLY/.test(D.drafts[1].html) && /DO NOT FILE/.test(D.drafts[1].html), 'marked as a draft not to be filed');
   const bytes = (x) => encodeURIComponent(x).replace(/%[0-9A-F]{2}/g, '_').length;
   const em = form1040EmailDocument(D, ['none', 'plan', 'compare']);
   t.ok(!/<style|display:grid|class=/.test(em) && /DO NOT FILE/.test(em), 'email version: inline styles only, still marked as a draft');
-  t.ok(/Draft 1 of 3: No planning/.test(em) && /Draft 2 of 3: With planning/.test(em) && /Draft 3 of 3: Side by side/.test(em), 'email: each draft headed with its version');
+  t.ok(/Draft 1 of 3: Without planning/.test(em) && /Draft 2 of 3: With planning/.test(em) && /Draft 3 of 3: Side by side/.test(em), 'email: each draft headed with its version');
   t.ok(/Selected strategies: [^<]*LEAP/.test(em), 'email: the planning version names its strategies');
   t.ok(!/Draft 1 of/.test(form1040EmailDocument(D, ['plan'])) && /With planning/.test(form1040EmailDocument(D, ['plan'])), 'email with one draft: headed without a count');
   t.ok(bytes(em) < 45000 || D.drafts.every((d) => bytes(form1040EmailDocument(D, [d.id])) < 45000), 'fits the email size limit (one or two emails)');

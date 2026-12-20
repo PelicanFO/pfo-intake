@@ -80,8 +80,9 @@ suite('Report: plan summary with inputs, line items, comparison and LEAP unwind'
     __tax: { dbContribution: 200000, plan: { db: true, adv: ['leap'] }, deductions: [{ kind: 'ira', label: 'Rollover IRA', amount: 90000, scope: 'plan' }] } };
   const D = form1040Drafts(fd, 'Test Client');
   const S = D.summary;
-  for (const w of ['Tax plan summary', 'Inputs', 'Business income', 'Line items', 'Rollover IRA', 'Selected strategies', 'Strategy comparison', 'LEAP: if you unwind', 'Ahead after unwinding'])
+  for (const w of ['Tax plan summary', 'Inputs', 'Business income', 'Line items', 'Rollover IRA', 'Selected strategies', 'Strategy comparison', 'LEAP: if you unwind'])
     t.ok(S.includes(w), `summary shows ${w}`);
+  t.ok(/(Ahead|Behind) after unwinding/.test(S), 'summary shows where the client stands after unwinding');
   const doc = form1040Document(D, ['none', 'plan']);
   t.ok(doc.indexOf('Tax plan summary') < doc.indexOf('DO NOT FILE'), 'PDF: summary first, then the drafts');
   const em = form1040EmailDocument(D, ['none', 'plan', 'compare']);
