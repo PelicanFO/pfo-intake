@@ -947,9 +947,9 @@ function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
   return { input, change, click };
 }
 
-function profileChips(a) {
+function profileFacts(a) {
   const p = a.model.profile;
-  const chips = [
+  return [
     ['Tax year', a.taxYear.label],
     ['Filing status', FILING_LABEL[p.filingStatus]],
     ['State', a.stateName],
@@ -960,7 +960,9 @@ function profileChips(a) {
     ['Income buffer', a.model.incomeBuffer > 0 ? pctOf(a.model.incomeBuffer) : ''],
     ['QBI', p.businessIncome > 0 ? QBI_LABEL[p.qbiType] : ''], ['Business W-2 wages', p.businessIncome > 0 && p.qbiType !== 'none' ? p.qbiWages || 0 : 0],
   ].filter(([, v]) => v);
-  return chips.map(([k, v]) => `<div class="tx-chip"><span>${esc(k)}</span><b>${typeof v === 'number' ? money(v) : esc(v)}</b></div>`).join('');
+}
+function profileChips(a) {
+  return profileFacts(a).map(([k, v]) => `<div class="tx-chip"><span>${esc(k)}</span><b>${typeof v === 'number' ? money(v) : esc(v)}</b></div>`).join('');
 }
 
 const pctOf = (x) => `${(Math.round(x * 1000) / 10).toFixed(1).replace(/\.0$/, '')}%`;
@@ -1084,7 +1086,7 @@ function resultsHTML(P, tips, fd) {
  * name; and where each stands after the LEAP term (net savings invested, the account grown — LEAP's net
  * of DRO servicing — less LEAP's recapture tax on unwinding).
  */
-export function strategyComparison(P) {
+export function strategyComparison(P, { min = 2 } = {}) {
   const { ctx, sel, plan, a } = P;
   const { rate, dro, years: T } = AML;
   const one = (part) => ({ ...EMPTY_SEL, adv: [], ...part });
@@ -1092,7 +1094,7 @@ export function strategyComparison(P) {
     ...['ded', 'db', 'augusta', 'payroll', 'roth'].filter((k) => sel[k]).map((k) => ({ key: k, label: FOUNDATION[k].label, sel: one({ [k]: true }) })),
     ...sel.adv.map((id) => ({ key: id, label: ADV_LABEL[id], sel: one({ adv: [id] }) })),
   ];
-  if (parts.length < 2) return null;
+  if (parts.length < min) return null;
   const figures = (pl) => {
     const r = pl.res.rows;
     const costs = r.contribution + r.fee + pl.payrollCost + pl.itemCosts;
@@ -1103,7 +1105,7 @@ export function strategyComparison(P) {
     const later = pl.savings * Math.pow(1 + rate, T) + leapAcct * Math.pow(1 + rate - dro, T) + otherAcct * Math.pow(1 + rate, T) - recapture;
     return { taxSaved: pl.savings + costs, costs, net: pl.savings, kept: leapAcct + otherAcct, recapture, later };
   };
-  const cols = parts.map((x) => ({ label: x.label, key: x.key, ...figures(computePlan(ctx, normalize(ctx, x.sel))) }));
+  const cols = parts.length > 1 ? parts.map((x) => ({ label: x.label, key: x.key, ...figures(computePlan(ctx, normalize(ctx, x.sel))) })) : [];
   cols.push({ label: 'Plan (together)', key: 'plan', total: true, ...figures(plan) });
   return { cols, years: T, rate };
 }
@@ -1675,48 +1677,48 @@ export function recaptureRepaid({ savings, recapture, rate = AML.rate }) {
 const yrsText = (be) => (be < 10 ? be.toFixed(1).replace(/\.0$/, '') : String(Math.round(be)));
 
 /**
- * "If you unwind after 15 years", in two parts (Jack, 2026-12-18/19): today (tax saved − contribution & admin
- * fee = net tax savings, in green, the only money there is to invest; + the account = starting position), and
- * at unwind (each grows, the account net of the DRO servicing interest, − recapture = ahead).
+ * "If you unwind after 15 years", laid out as Jack wrote it (2026-12-19): today (tax saved − contribution &
+ * Admin Fee = net tax savings, the only money there is to invest; + the account = starting position), after
+ * 15 years (each grows, the account net of the DRO servicing interest = value at 15 years) and at unwind
+ * (− recapture = ahead).
  */
-function unwindHTML({ acct, savings, recapture, contribution }) {
+export function unwindRows({ acct, savings, recapture, contribution }) {
   const { rate, dro, years: T } = AML;
-  const f = { acct, savings, recapture, rate, dro };
-  const net = leapAhead(f, T);
-  const parts = [
-    ['Today', [
-      { label: 'Tax saved this year', v: savings + contribution },
-      { label: 'Contribution & Admin Fee', v: -contribution },
-      { label: 'Net tax savings (invested)', sub: true, good: true },
-      { label: 'Asset Management LLC account', v: acct },
-      { label: 'Starting position', sub: true },
-    ]],
-    [`At unwind after ${T} years (${pctOf(rate)} a year)`, [
-      { label: 'Growth on the net tax savings', v: savings * (Math.pow(1 + rate, T) - 1) },
-      // The account grows at the return; the DRO servicing taken off it each year is the leverage's interest cost.
-      { label: 'Growth on the account', v: acct * (Math.pow(1 + rate, T) - 1) },
-      { label: `Interest expense (DRO servicing, ${pctOf(dro)} a year)`, v: -(acct * (Math.pow(1 + rate, T) - Math.pow(1 + rate - dro, T))) },
-      { label: 'Recapture tax on unwinding', v: -recapture },
-    ]],
-  ];
-  let cum = 0;
-  const pts = [0];
-  const groups = parts.map(([title, rows]) => [title, rows.filter((x) => x.sub || Math.abs(x.v) > 0.5).map((x) => {
-    if (x.sub) return { ...x, from: 0, to: cum, v: cum };
-    const from = cum; cum += x.v; pts.push(cum); return { ...x, from, to: cum };
-  })]);
-  const lo = Math.min(0, ...pts), hi = Math.max(1, ...pts), span = hi - lo;
-  const pos = (v) => ((v - lo) / span) * 100;
-  const bar = (from, to, cls) => `<i class="${cls}" style="left:${pos(Math.min(from, to)).toFixed(2)}%;width:${Math.max(0.4, Math.abs(to - from) / span * 100).toFixed(2)}%"></i>`;
-  const sign = (v, plain) => `${v < 0 ? '−' : plain ? '' : '+'}${money(Math.abs(v)).replace('−', '')}`;
-  const row = (x) => (x.sub
-    ? `<div class="tx-wf-row tx-wf-sub${x.good && x.v > 0 ? ' tx-wf-good' : ''}"><span>${esc(x.label)}</span><div class="tx-wf-track">${bar(0, x.v, x.good && x.v > 0 ? 'wf-net' : 'wf-subt')}</div><b class="${x.v < 0 ? 'down' : x.good ? 'up' : ''}">${sign(x.v, true)}</b></div>`
-    : `<div class="tx-wf-row"><span>${esc(x.label)}</span><div class="tx-wf-track">${bar(x.from, x.to, x.v < 0 ? 'wf-neg' : 'wf-pos')}</div><b class="${x.v < 0 ? 'down' : ''}">${sign(x.v)}</b></div>`);
-  return `<div class="tx-unwind"><h4>If you unwind after ${T} years</h4>
-    <div class="tx-wf" role="img" aria-label="After unwinding at ${T} years: ${net < 0 ? 'behind by' : 'ahead by'} ${money(Math.abs(net))}">
-      ${groups.map(([title, rows]) => `<div class="tx-wf-group">${esc(title)}</div>${rows.map(row).join('')}`).join('')}
-      <div class="tx-wf-row tx-wf-total"><span>${net < 0 ? 'Behind after unwinding' : 'Ahead after unwinding'}</span><div class="tx-wf-track">${bar(0, net, net < 0 ? 'wf-neg' : 'wf-net')}</div><b class="${net < 0 ? 'down' : 'up'}">${sign(net, true)}</b></div>
-    </div></div>`;
+  const savT = savings * Math.pow(1 + rate, T);
+  const acctT = acct * Math.pow(1 + rate - dro, T);
+  const value = savT + acctT;
+  return {
+    T, rate, ahead: value - recapture,
+    groups: [
+      ['Today', [
+        { label: 'Tax saved', v: savings + contribution },
+        { label: 'Less contribution + Admin Fee', v: -contribution },
+        { label: 'Net tax savings', v: savings, total: true, good: true },
+        { label: 'Plus Asset Management LLC account', v: acct },
+        { label: 'Starting position', v: savings + acct, total: true },
+      ]],
+      [`After ${T} years (${pctOf(rate)} growth)`, [
+        { label: 'Tax savings grow', v: savT - savings, to: savT },
+        { label: 'Account grows, net of interest', v: acctT - acct, to: acctT },
+        { label: `Value at ${T} years`, v: value, total: true },
+      ]],
+      ['At unwind', [
+        { label: 'Recapture tax', v: -recapture },
+      ]],
+    ],
+  };
+}
+function unwindHTML(f) {
+  const u = unwindRows(f);
+  const amt = (v, total) => `${v < 0 ? '−' : total ? '' : '+'}${money(Math.abs(v))}`;
+  const row = (x) => `<tr class="${x.total ? 'uw-total' : ''}${x.good && x.v > 0 ? ' uw-good' : ''}"><th scope="row">${esc(x.label)}</th>
+    <td class="${x.v < 0 ? 'down' : ''}">${amt(x.v, x.total)}</td><td class="uw-to">${x.to !== undefined ? `→ ${money(x.to)}` : ''}</td></tr>`;
+  const body = u.groups.filter(([, rows]) => rows.some((x) => Math.abs(x.v) > 0.5))
+    .map(([title, rows]) => `<tr class="uw-group"><th colspan="3">${esc(title)}</th></tr>${rows.filter((x) => x.total || Math.abs(x.v) > 0.5).map(row).join('')}`).join('');
+  return `<div class="tx-unwind"><h4>If you unwind after ${u.T} years</h4>
+    <table class="tx-uw"><tbody>${body}
+      <tr class="uw-end ${u.ahead < 0 ? 'uw-behind' : ''}"><th scope="row">${u.ahead < 0 ? 'Behind after unwinding' : 'Ahead after unwinding'}</th><td>${u.ahead < 0 ? '−' : ''}${money(Math.abs(u.ahead))}</td><td></td></tr>
+    </tbody></table></div>`;
 }
 
 function amlGrowth({ acct, savings, recapture, contribution }) {
@@ -1821,25 +1823,131 @@ export function form1040Drafts(fdIn, clientName = '') {
     drafts.push(draft('compare', 'Side by side', [none, P.plan.res], { scenario: `Draft · no planning vs. ${label.toLowerCase()}`, columns: ['No planning', 'With plan'] },
       { tab: 'Side by side', version: 'Side by side: no planning vs. with planning', sub: `With planning = ${names}.` }));
   }
-  return { client: name, year: a.model.year, drafts, css: FORM1040_CSS, hasPlan: drafts.length > 1, advisorEmail: String(fd.advisor_email || '').trim() };
+  return { client: name, year: a.model.year, drafts, summary: planReportHTML(fd, P, a, name), css: FORM1040_CSS, hasPlan: drafts.length > 1, advisorEmail: String(fd.advisor_email || '').trim() };
 }
 
+/**
+ * The tax plan as a report page (Jack, 2026-12-19): the inputs, line items and options behind it, the
+ * selected strategies, each one side by side with the plan, and the LEAP unwind. Inline styles only, so the
+ * same HTML prints and goes in an email; it comes before the draft 1040s in both.
+ */
+export function planReportHTML(fd, P, a, clientName = '') {
+  const F = 'font-family:Arial,Helvetica,sans-serif;';
+  const p = a.model.profile;
+  const date = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const saved = fd.__tax || {};
+  const h = (t) => `<tr><td colspan="9" style="${F}padding:14px 0 4px;font-size:11px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:#0f2535;border-bottom:2px solid #0f2535;">${esc(t)}</td></tr>`;
+  const td = (v, x = '') => `<td style="${F}padding:4px 6px;font-size:12px;border-bottom:1px solid #ece8e0;color:#1a1a18;${x}">${v}</td>`;
+  const num = (v, x = '') => td(v, `text-align:right;white-space:nowrap;${x}`);
+  const amt = (v) => (typeof v === 'number' ? money(v) : esc(v));
+  const pairs = (list) => list.map(([k, v]) => `<tr>${td(esc(k))}${num(amt(v))}</tr>`).join('');
+  const table = (rows, w = 100) => `<table cellpadding="0" cellspacing="0" style="width:${w}%;border-collapse:collapse;margin:0 0 4px;">${rows}</table>`;
+  const has = P.mode !== 'none' && (P.plan.savings > 0.5 || saved.plan);
+  const plan = P.plan;
+  const none = a.comparison.blocks.base.scenarios.none;
+  const baseline = has ? plan.baseline : none.rows.liability;
+  const agi = Math.max(1, a.income);
+
+  // Results
+  let out = '';
+  const head = `<div style="background:#0f2535;color:#fff;padding:12px 14px;${F}"><div style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.6;">Pelican Family Office</div>
+    <div style="font-size:20px;font-weight:bold;">Tax plan summary</div>
+    <div style="font-size:12px;opacity:.8;">${clientName ? `${esc(clientName)} · ` : ''}${esc(a.taxYear.label)} · ${esc(FILING_LABEL[p.filingStatus])} · ${esc(a.stateName)} · ${esc(date)}</div></div>`;
+  let rows = h('Results');
+  rows += `<tr>${td('Tax liability, no planning')}${num(money(baseline))}</tr>`;
+  if (has) {
+    rows += `<tr>${td('Tax liability with the plan')}${num(money(plan.liability))}</tr>`;
+    rows += `<tr>${td(`<b>Tax savings</b> (${esc(planNames(P.sel).join(' + '))})`)}${num(`<b>${money(plan.savings)}</b>`, 'color:#1a7a3c;')}</tr>`;
+    rows += `<tr>${td('Effective rate')}${num(`${pctOf(baseline / agi)} → ${pctOf(plan.liability / agi)}`)}</tr>`;
+  } else rows += `<tr>${td('No strategies selected.', 'color:#888;')}${td('')}</tr>`;
+
+  // Inputs
+  rows += h('Inputs');
+  rows += pairs(profileFacts(a).filter(([k]) => !['Filing status', 'State', 'Tax year', 'Line-item income'].includes(k)));
+  out += table(rows);
+
+  // Line items
+  const items = lineItemsOf(saved).filter((d) => num0(d.amount));
+  if (items.length) {
+    out += table(h('Line items') + items.map((d) => `<tr>${td(esc(d.label || ITEM_KIND_LABEL[d.kind] || d.kind))}${td(esc(ITEM_KIND_LABEL[d.kind] || d.kind), 'color:#666;')}${td(esc(SCOPE_LABEL[d.scope] || d.scope), 'color:#666;')}${num(money(num0(d.amount)))}</tr>`).join(''));
+  }
+
+  // Scenario options that were set
+  const m = a.model;
+  const opts = [];
+  if (m.incomeBuffer > 0) opts.push(['Income buffer', pctOf(m.incomeBuffer)]);
+  if (a.stateCode === 'CUSTOM' && a.stateRate) opts.push([`${a.stateName} income tax rate`, pctOf(a.stateRate)]);
+  if (P.sel.db || num0(saved.dbContribution)) opts.push(["Owner's benefit plan contribution", m.db.contribution]);
+  if (P.sel.roth || num0(saved.rothConversion)) opts.push(['Roth conversion', m.roth.conversion]);
+  if (num0(m.profile.planningFee)) opts.push(['Planning fee', m.profile.planningFee]);
+  if (P.sel.augusta) opts.push(['Augusta Rule', `${P.aug.days} days × ${money(P.aug.rate)}`]);
+  if (P.sel.payroll) opts.push(['Family Payroll', `${P.pay.count} × ${money(P.pay.wage)}`]);
+  for (const id of P.sel.adv) {
+    const st = STRATEGIES[id];
+    if (!st) continue;
+    for (const q of st.params) {
+      if (q.type === 'choice') continue;
+      const v = m.params[id][q.key];
+      opts.push([`${st.name}: ${q.label}`, q.type === 'pct' ? pctOf(v) : String(v)]);
+    }
+  }
+  for (const [k, label] of CARRY_FIELDS) if (num0((saved.carryforwards || {})[k])) opts.push([`Carryforward: ${label}`, num0(saved.carryforwards[k])]);
+  if (opts.length) out += table(h('Scenario options') + pairs(opts));
+
+  if (has) {
+    // Selected strategies
+    const parts = planParts(P);
+    out += table(h('Selected strategies') + parts.map((x) => `<tr>${td(x.combined ? `<i>${esc(x.label)} (together)</i>` : esc(x.label))}${td(x.amount ? `${money(x.amount)}${x.detail ? ` <span style="color:#888;">${esc(x.detail)}</span>` : ''}` : '', 'color:#555;')}${num(x.savings === null ? '' : money(x.savings), 'color:#1a7a3c;font-weight:bold;')}</tr>`).join('')
+      + `<tr>${td('<b>Total</b>')}${td('')}${num(`<b>${money(plan.savings)}</b>`, 'color:#1a7a3c;')}</tr>`);
+
+    // Side by side
+    const c = strategyComparison(P, { min: 1 });
+    if (c) {
+      const cell = (v, neg, b) => num(Math.abs(v) < 0.5 ? '—' : `${neg && v > 0 ? '−' : ''}${money(v)}`, b ? 'font-weight:bold;' : '');
+      const anyRecap = c.cols.some((x) => x.recapture > 0.5), anyKept = c.cols.some((x) => x.kept > 0.5);
+      const r = (label, f, neg, b) => `<tr>${td(b ? `<b>${esc(label)}</b>` : esc(label))}${c.cols.map((x) => cell(f(x), neg, b)).join('')}</tr>`;
+      out += table(h('Strategy comparison') + `<tr>${td('')}${c.cols.map((x) => num(`<b>${esc(x.label)}</b>`, 'color:#0f2535;')).join('')}</tr>`
+        + r('Tax saved', (x) => x.taxSaved) + r('Contribution & fees', (x) => x.costs, true) + r('Net tax savings', (x) => x.net, false, true)
+        + (anyKept ? r('Kept in your name (account / plan)', (x) => x.kept) : '')
+        + (anyRecap ? r('Recapture tax on unwinding', (x) => x.recapture, true) : '')
+        + r(`After ${c.years} years at ${pctOf(c.rate)}`, (x) => x.later, false, true));
+    }
+
+    // LEAP: if you unwind
+    if (P.sel.adv.includes('leap')) {
+      const lf = leapFacts(plan.res, a);
+      const share = (P.shares || []).find((x) => x.key === 'adv');
+      const savings = P.sel.adv.length === 1 && share ? share.amount : plan.savings;
+      if (lf.recapture > 0.5) {
+        const u = unwindRows({ ...lf, savings });
+        const line = (x) => `<tr>${td(x.total ? `<b>${esc(x.label)}</b>` : esc(x.label), x.good ? 'color:#1a7a3c;' : '')}${num(`${x.total ? '<b>' : ''}${x.v < 0 ? '−' : x.total ? '' : '+'}${money(Math.abs(x.v))}${x.total ? '</b>' : ''}`, x.good ? 'color:#1a7a3c;' : x.v < 0 ? 'color:#b80008;' : '')}${num(x.to !== undefined ? `→ ${money(x.to)}` : '', 'color:#888;')}</tr>`;
+        out += table(h(`LEAP: if you unwind after ${u.T} years`) + u.groups.map(([t, list]) => `<tr>${td(esc(t), 'font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#888;')}${td('')}${td('')}</tr>${list.filter((x) => x.total || Math.abs(x.v) > 0.5).map(line).join('')}`).join('')
+          + `<tr>${td(`<b>${u.ahead < 0 ? 'Behind' : 'Ahead'} after unwinding</b>`)}${num(`<b>${u.ahead < 0 ? '−' : ''}${money(Math.abs(u.ahead))}</b>`, `color:${u.ahead < 0 ? '#b80008' : '#1a7a3c'};`)}${td('')}</tr>`, 80);
+      }
+    }
+  }
+  return `<div style="max-width:720px;margin:0 auto 18px;background:#fff;border:1px solid #ddd;${F}">${head}<div style="padding:4px 14px 12px;">${out}</div></div>`;
+}
+const num0 = (v) => +v || 0;
+
 /** A complete HTML document with the chosen drafts (for printing / PDF and for email). */
-export function form1040Document(D, ids = ['none', 'plan'], title = '') {
+export function form1040Document(D, ids = ['none', 'plan'], title = '', { summary = true } = {}) {
   const list = D.drafts.filter((d) => ids.includes(d.id));
+  const lead = summary && D.summary ? `<div class="tx-report-page">${D.summary}</div>` : '';
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>${esc(title || `Draft Form 1040 — ${D.client}`)}</title><style>${D.css}
-body{margin:16px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{body{margin:0}.f1040{page-break-after:always;break-after:page;margin:0 auto}}</style></head><body>${list.map((d) => d.html).join('')}</body></html>`;
+body{margin:16px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{body{margin:0}.f1040,.tx-report-page{page-break-after:always;break-after:page;margin:0 auto}}</style></head><body>${lead}${list.map((d) => d.html).join('')}</body></html>`;
 }
 
 /** The drafts as an email body: tables with inline styles only. */
-export function form1040EmailDocument(D, ids = ['none', 'plan']) {
+export function form1040EmailDocument(D, ids = ['none', 'plan'], { summary = true } = {}) {
   const list = D.drafts.filter((d) => ids.includes(d.id));
+  const lead = summary && D.summary ? D.summary : '';
   const n = list.length;
   const banner = (d, i) => `<table cellpadding="0" cellspacing="0" style="width:100%;max-width:${d.id === 'compare' ? 820 : 680}px;margin:0 auto;border-collapse:collapse;"><tr>
     <td style="background:#0f2535;color:#fff;padding:10px 12px;font:bold 16px Arial,sans-serif;">${n > 1 ? `Draft ${i + 1} of ${n}: ` : ''}${esc(d.version || d.label)}</td></tr>
     ${d.sub ? `<tr><td style="background:#b08d57;color:#fff;padding:5px 12px;font:12px Arial,sans-serif;">${esc(d.sub)}</td></tr>` : ''}</table>`;
   const contents = n > 1 ? `<p style="max-width:680px;margin:0 auto 14px;font:13px Arial,sans-serif;color:#111;">This email has ${n} draft Form 1040s: ${list.map((d, i) => `<b>${i + 1}. ${esc(d.version || d.label)}</b>`).join(' · ')}.</p>` : '';
-  return `<div style="background:#f7f4ef;padding:16px;">${contents}${list.map((d, i) => banner(d, i) + d.email).join('')}</div>`;
+  return `<div style="background:#f7f4ef;padding:16px;">${lead}${contents}${list.map((d, i) => banner(d, i) + d.email).join('')}</div>`;
 }
 
 let draftTab = 'none', draftEmailOpen = false, draftEmailTo = null;

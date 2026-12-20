@@ -515,32 +515,12 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 /* LEAP: where the client stands after unwinding (waterfall) */
 .tx-unwind { margin-top: 1.1rem; padding-top: .9rem; border-top: 1px solid var(--border); }
 .tx-unwind h4 { margin: 0 0 .6rem; font-size: 14px; font-weight: 600; color: var(--navy); }
-.tx-wf { display: grid; gap: 6px; }
-.tx-wf-row { display: grid; grid-template-columns: minmax(150px, 260px) minmax(0, 1fr) 96px; align-items: center; gap: 12px; font-size: 13px; }
-.tx-wf-row > span { color: var(--text); }
-.tx-wf-row > b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--navy); }
-.tx-wf-track { position: relative; height: 16px; }
-.tx-wf-track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
-.tx-wf-track .wf-pos { background: #9db8cc; }
-.tx-wf-track .wf-neg { background: #d9a79b; }
-.tx-wf-track .wf-net { background: var(--green); }
-.tx-wf-group { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #6b7280); margin-top: 10px; }
-.tx-wf-group:first-child { margin-top: 0; }
-.tx-wf-sub { font-weight: 600; }
-.tx-wf-sub > span { font-weight: 600; color: var(--navy); }
-.tx-wf-track .wf-subt { background: var(--navy); opacity: .75; }
-.tx-wf-good > span, .tx-wf-row.tx-wf-good > b { color: var(--green); }
-.tx-wf-total { border-top: 1px solid var(--border); padding-top: 6px; font-weight: 600; }
-.tx-wf-total > span { font-weight: 600; color: var(--navy); }
-.tx-wf-row b.up { color: var(--green); }
-.tx-wf-row b.down { color: var(--red-s); }
 .tx-unwind-later { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin-top: .75rem; font-size: 12.5px; color: var(--text-muted); }
 .tx-unwind-later div { display: inline-flex; gap: 6px; align-items: baseline; }
 .tx-unwind-later b { font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .tx-unwind-later b.up { color: var(--green); }
 .tx-unwind-later b.down { color: var(--red-s); }
 .tx-unwind-k { font-weight: 600; color: var(--navy); }
-@media (max-width: 700px) { .tx-wf-row { grid-template-columns: minmax(0, 1fr) 90px; } .tx-wf-track { grid-column: 1 / 3; grid-row: 2; } }
 
 /* v1.17.0: grouped tax breakdown on detail pages, line-item editor, tax year */
 .tx-compare tr.grp th { padding: 12px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--navy); background: none; border-bottom: 1px solid var(--border); text-align: left; }
@@ -613,3 +593,16 @@ div.tx-row[role="button"]:focus-visible { outline: 2px solid var(--navy-light); 
 .tx-cmp .tx-cmp-total, .tx-cmp tbody td:last-child { background: var(--cream-dark, #f6f1e7); }
 .tx-cmp tr.tx-cmp-strong th, .tx-cmp tr.tx-cmp-strong td { font-weight: 600; color: var(--navy); }
 @media (max-width: 560px) { .tx-cmp thead th:nth-child(4), .tx-cmp tbody td:nth-child(4) { display: table-cell; } }
+
+/* "If you unwind after 15 years": a statement in Jack's layout. */
+.tx-uw { width: 100%; max-width: 560px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tx-uw th, .tx-uw td { padding: 4px 0; text-align: left; font-weight: 400; color: var(--text); }
+.tx-uw td { text-align: right; white-space: nowrap; padding-left: 16px; color: var(--navy); font-weight: 600; }
+.tx-uw td.uw-to { color: var(--text-muted, #6b7280); font-weight: 400; min-width: 110px; }
+.tx-uw td.down { color: var(--red-s); }
+.tx-uw .uw-group th { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #6b7280); padding-top: 12px; }
+.tx-uw .uw-group:first-child th { padding-top: 0; }
+.tx-uw .uw-total th, .tx-uw .uw-total td { font-weight: 600; color: var(--navy); border-top: 1px solid var(--border); }
+.tx-uw .uw-good th, .tx-uw .uw-good td { color: var(--green); }
+.tx-uw .uw-end th, .tx-uw .uw-end td { font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--green); border-top: 2px solid var(--navy); padding-top: 8px; }
+.tx-uw .uw-end.uw-behind th, .tx-uw .uw-end.uw-behind td { color: var(--red-s); }

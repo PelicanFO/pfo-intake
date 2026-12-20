@@ -1,7 +1,7 @@
 // v1.22.0: Form 1040 line items, the intake's "Calculate tax" and the strategy comparison.
 import { suite } from './harness.js';
 import { form1040Lines } from '../src/site/form1040.js';
-import { analyze, intakeTaxEstimate, planFor, strategyComparison } from '../src/site/tax-step.js';
+import { analyze, intakeTaxEstimate, planFor, strategyComparison, form1040Drafts, form1040Document, form1040EmailDocument, unwindRows, leapAhead } from '../src/site/tax-step.js';
 import { federalTables } from '../src/tables/federal.js';
 
 const LA = { filing_status: 'Married filing jointly', state: 'Louisiana', age: '50', spouse_age: '50' };
@@ -72,4 +72,25 @@ suite('Tax plan: strategy comparison, one column per selected strategy', (t) => 
   const last = c.cols[c.cols.length - 1];
   t.close(last.net, P.plan.savings, 0.01, 'plan column = plan savings');
   for (const x of c.cols) t.close(x.taxSaved - x.costs, x.net, 0.01, `${x.label}: tax saved − contribution & fees = net`);
+});
+
+// v1.23.0: the tax plan report before the draft 1040s, and the LEAP unwind in Jack's layout.
+suite('Report: plan summary with inputs, line items, comparison and LEAP unwind', (t) => {
+  const fd = { ...LA, business_income: '1500000', lt_cap_gains: '1500000', business_entity: 'S Corporation',
+    __tax: { dbContribution: 200000, plan: { db: true, adv: ['leap'] }, deductions: [{ kind: 'ira', label: 'Rollover IRA', amount: 90000, scope: 'plan' }] } };
+  const D = form1040Drafts(fd, 'Test Client');
+  const S = D.summary;
+  for (const w of ['Tax plan summary', 'Inputs', 'Business income', 'Line items', 'Rollover IRA', 'Selected strategies', 'Strategy comparison', 'LEAP: if you unwind', 'Ahead after unwinding'])
+    t.ok(S.includes(w), `summary shows ${w}`);
+  const doc = form1040Document(D, ['none', 'plan']);
+  t.ok(doc.indexOf('Tax plan summary') < doc.indexOf('DO NOT FILE'), 'PDF: summary first, then the drafts');
+  const em = form1040EmailDocument(D, ['none', 'plan', 'compare']);
+  t.ok(em.startsWith('<div') && em.indexOf('Tax plan summary') < em.indexOf('Draft 1 of 3'), 'email: summary first');
+  t.ok(!form1040EmailDocument(D, ['plan'], { summary: false }).includes('Tax plan summary'), 'email part without the summary');
+  const f = { acct: 67046, savings: 202656, recapture: 359367, contribution: 201139 };
+  const u = unwindRows(f);
+  t.close(u.ahead, leapAhead(f, u.T), 0.01, 'unwind statement ahead = leapAhead');
+  const today = u.groups[0][1];
+  t.close(today[2].v, 202656, 0.01, 'net tax savings = tax saved − contribution & Admin Fee');
+  t.close(today[4].v, 202656 + 67046, 0.01, 'starting position = net savings + account');
 });
