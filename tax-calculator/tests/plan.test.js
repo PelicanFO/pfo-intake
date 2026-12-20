@@ -121,10 +121,16 @@ suite('LEAP: invested tax savings repay the recapture tax', (t) => {
   const P = planFor({ ...fd, __tax: { ...(fd.__tax || {}), plan: { ...none, adv: ['leap'] } } });
   const lf = leapFacts(P.plan.res, P.a);
   t.ok(lf.k1 > 0 && lf.contribution > 0 && lf.acct > 0, 'LEAP K-1, contribution and account found in the result');
-  t.close(lf.recapture, recaptureTax(P.a, { ordinary: lf.bizK1, shortTerm: lf.cgK1 }), 0.01, 'recapture = business K-1 as ordinary income + capital-gain K-1 as short-term gain');
-  t.ok(lf.recapture > recaptureTax(P.a, lf.k1), 'more than taxing it all as long-term gain (the old rule)');
-  const ord = recaptureTax(P.a, { ordinary: 100000 }), lt = recaptureTax(P.a, 100000);
-  t.ok(ord > 100000 * 0.37 && ord > lt, `ordinary recapture ${(ord / 1000).toFixed(1)}% is at ordinary rates + NIIT`);
+  const o = lf.offset;
+  t.close(o.longTerm + o.shortTerm + o.ordinary, lf.cgK1, 0.01, 'the capital-gain K-1 is split by what it offset');
+  t.close(lf.recapture, recaptureTax(P.a, { ordinary: lf.bizK1 + o.ordinary, shortTerm: o.shortTerm, longTerm: o.longTerm }), 0.01, 'recapture: business K-1 as ordinary income, capital K-1 by the gains it offset');
+  const ord = recaptureTax(P.a, { ordinary: 100000 }), st = recaptureTax(P.a, { shortTerm: 100000 }), lt = recaptureTax(P.a, 100000);
+  t.ok(ord > 100000 * 0.37 && st >= ord && lt < ord, `ordinary ${(ord / 1000).toFixed(1)}%, short-term ${(st / 1000).toFixed(1)}%, long-term ${(lt / 1000).toFixed(1)}%`);
+  // A loss that offset short-term gains comes back short-term.
+  const fd2 = { ...fd, __tax: { ...(fd.__tax || {}), plan: { ...none, adv: ['leap'] } } };
+  const P2 = planFor(fd2), sit2 = P2.plan.res.situation;
+  const o2 = leapFacts(P2.plan.res, P2.a).offset;
+  t.ok(o2.longTerm <= Math.max(0, sit2.income.ltcg) + 0.01, 'long-term part is no more than the long-term gains');
 });
 
 suite('Plan: additional deductions (e.g. cost segregation)', (t) => {
