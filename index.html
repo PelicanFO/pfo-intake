@@ -1005,7 +1005,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.22.1'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.23.0'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -1629,7 +1629,9 @@ async function sendTax1040Email(D, toRaw) {
   // One email with the drafts (and the side-by-side), or one per draft when that passes the size limit.
   const ids = D.drafts.map(d => d.id);
   const all = taxModule.form1040EmailDocument(D, ids);
-  const parts = new Blob([all]).size <= 45000 ? [{ids, doc: all}] : ids.map(id => ({ids: [id], doc: taxModule.form1040EmailDocument(D, [id])}));
+  // Too big for one: the plan summary on its own, then each draft.
+  const parts = new Blob([all]).size <= 45000 ? [{ids, doc: all}]
+    : [{ids: [], doc: taxModule.form1040EmailDocument(D, [])}, ...ids.map(id => ({ids: [id], doc: taxModule.form1040EmailDocument(D, [id], {summary: false})}))];
   if (parts.some(p => new Blob([p.doc]).size > 49000)) return {ok: false, msg: 'The draft is too large to email. Use Download PDF instead.'};
   try {
     if (!window.emailjs) {
@@ -1637,9 +1639,9 @@ async function sendTax1040Email(D, toRaw) {
       emailjs.init(EMAILJS_PUBLIC_KEY);
     }
     for (const p of parts) {
-      const which = p.ids.length > 1 ? 'no planning' + (D.hasPlan ? ' and with planning' : '') : D.drafts.find(d => d.id === p.ids[0]).version.toLowerCase();
+      const which = p.ids.length > 1 ? 'no planning' + (D.hasPlan ? ' and with planning' : '') : p.ids.length ? D.drafts.find(d => d.id === p.ids[0]).version.toLowerCase() : '';
       await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
-        to_email: to, subject: 'DRAFT Form 1040 (' + which + ') — ' + currentClientName,
+        to_email: to, subject: (which ? 'Tax plan and DRAFT Form 1040 (' + which + ')' : 'Tax plan summary') + ' — ' + currentClientName,
         html_body: p.doc, client: currentClientName, date: today, staff: staffName || '',
       });
     }
