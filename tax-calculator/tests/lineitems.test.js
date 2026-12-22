@@ -92,6 +92,10 @@ suite('Report: plan summary with inputs, line items, comparison and LEAP unwind'
   const u = unwindRows(f);
   t.close(u.ahead, leapAhead(f, u.T), 0.01, 'unwind statement ahead = leapAhead');
   const today = u.groups[0][1];
-  t.close(today[2].v, 202656, 0.01, 'gross cash flow savings = tax saved − contribution & Admin Fee');
-  t.close(today[4].v, 202656 + 67046, 0.01, 'net cash flow = gross cash flow savings + account');
+  t.close(today[2].v, 202656 + 67046, 0.01, 'gross cash flow savings = before the account');
+  t.ok(today[3].v === -67046, 'the account is an outflow today');
+  t.close(today[4].v, 202656, 0.01, 'net cash flow = gross − account = the savings there are to invest');
+  const steps = u.groups.flatMap(([, rows]) => rows).filter((x) => !x.total).reduce((sum, x) => sum + x.v, 0);
+  t.close(steps, u.ahead, 0.01, 'every step adds up to the final figure (the account is counted once)');
+  t.ok(!/b80008/.test(S), 'no red in the summary');
 });
