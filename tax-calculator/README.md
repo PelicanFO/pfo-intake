@@ -21,8 +21,10 @@ and Priorities. The code is in `src/site/` (`tax-step.js`, `tax-step.css`).
   line, and the pre-tax retirement balance. Optional inputs on the page (DB contribution, Roth
   conversion, and under *Strategy assumptions* the planning fee and each strategy's assumptions)
   are saved with the client under `form_data.__tax`.
-- **Total tax liability** means tax + strategy contribution. Savings are the reduction in it (less
-  any planning fee), also shown as a % of the current liability.
+- **Total tax outlay** means tax + strategy contribution + planning fee. Savings are the reduction in it,
+  also shown as a % of the current liability. **Gross cash flow savings** = tax saved − contribution & fees;
+  **net cash flow** adds the Asset Management LLC account.
+- **LEAP recapture** (15-year unwind) is taxed as that year's only income.
 - **Calculation method** (`SITE_RULES` in `tax-step.js`): the workbook's math with these tax-law
   corrections on: federal and state standard deductions, capital gains stacked on ordinary income,
   NIIT (3.8% × lesser of investment income or MAGI over the threshold), the QBI deduction (W-2 wage

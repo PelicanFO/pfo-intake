@@ -249,9 +249,8 @@ function blocksFor(model) {
   return ['base', ...(db ? ['db'] : []), ...(roth ? ['roth'] : []), ...(db && roth ? ['dbRoth'] : [])];
 }
 
-// "Total tax liability" = tax + strategy contribution (what the client pays out). The planning fee is
-// kept out of it; it still reduces savings and is shown on its own when entered.
-const liabilityOf = (r) => r.rows.totalOutlay - r.rows.fee;
+// "Total tax outlay" = tax + strategy contribution + planning fee (what the client pays out).
+const liabilityOf = (r) => r.rows.totalOutlay;
 
 function strategyRows(cmp, block) {
   const blk = cmp.blocks[block];
@@ -1113,8 +1112,8 @@ function resultsHTML(P, tips, fd) {
 
 /**
  * Strategy comparison (v1.22.0, trial for Jack): every selected strategy run on its own, side by side,
- * then the plan together. Tax saved − contribution & fees = net tax savings; what stays in the client's
- * name; and where each stands after the LEAP term (net savings invested, the account grown — LEAP's net
+ * then the plan together. Tax saved − contribution & fees = gross cash flow savings; + the Asset Management
+ * LLC account = net cash flow; what stays in the owner's benefit plan (not cash flow); and where each stands after the LEAP term (net savings invested, the account grown — LEAP's net
  * of DRO servicing — less LEAP's recapture tax on unwinding).
  */
 export function strategyComparison(P, { min = 2 } = {}) {
@@ -1134,7 +1133,7 @@ export function strategyComparison(P, { min = 2 } = {}) {
     const otherAcct = r.investmentAccount - leapAcct + (pl.sel.db ? +a.model.db.contribution || 0 : 0);
     const recapture = leap ? leap.recapture : 0;
     const later = pl.savings * Math.pow(1 + rate, T) + leapAcct * Math.pow(1 + rate - dro, T) + otherAcct * Math.pow(1 + rate, T) - recapture;
-    return { taxSaved: pl.savings + costs, costs, net: pl.savings, kept: leapAcct + otherAcct, recapture, later };
+    return { taxSaved: pl.savings + costs, costs, net: pl.savings, recapture, later, acct: leapAcct, netCash: pl.savings + leapAcct, inPlan: otherAcct };
   };
   const cols = parts.length > 1 ? parts.map((x) => ({ label: x.label, key: x.key, ...figures(computePlan(ctx, normalize(ctx, x.sel))) })) : [];
   cols.push({ label: 'Plan (together)', key: 'plan', total: true, ...figures(plan) });
@@ -1146,15 +1145,16 @@ function strategyComparisonHTML(P) {
   if (!c) return '';
   const { cols, years: T, rate } = c;
   const anyRecap = cols.some((x) => x.recapture > 0.5);
-  const anyKept = cols.some((x) => x.kept > 0.5);
+  const anyAcct = cols.some((x) => x.acct > 0.5), anyPlan = cols.some((x) => x.inPlan > 0.5);
   const cell = (v, neg) => `<td>${Math.abs(v) < 0.5 ? '—' : `${neg && v > 0 ? '−' : ''}${money(v)}`}</td>`;
   const row = (label, f, { neg = false, strong = false } = {}) => `<tr${strong ? ' class="tx-cmp-strong"' : ''}><th scope="row">${esc(label)}</th>${cols.map((x) => cell(f(x), neg)).join('')}</tr>`;
   const body = `<div class="tx-table-wrap"><table class="tx-compare tx-cmp">
     <thead><tr><th></th>${cols.map((x) => `<th${x.total ? ' class="tx-cmp-total"' : ''}>${esc(x.label)}</th>`).join('')}</tr></thead><tbody>
     ${row('Tax saved', (x) => x.taxSaved)}
     ${row('Contribution & fees', (x) => x.costs, { neg: true })}
-    ${row('Net tax savings', (x) => x.net, { strong: true })}
-    ${anyKept ? row('Kept in your name (account / plan)', (x) => x.kept) : ''}
+    ${row('Gross cash flow savings', (x) => x.net, { strong: true })}
+    ${anyAcct ? row('Asset Management LLC account', (x) => x.acct) + row('Net cash flow', (x) => x.netCash, { strong: true }) : ''}
+    ${anyPlan ? row("Kept in the owner's benefit plan", (x) => x.inPlan) : ''}
     ${anyRecap ? row('Recapture tax on unwinding', (x) => x.recapture, { neg: true }) : ''}
     ${row(`After ${T} years at ${pctOf(rate)}`, (x) => x.later, { strong: true })}
   </tbody></table></div>`;
@@ -1517,13 +1517,13 @@ function breakdownRows(ctx, plan, pv) {
     costs.push(['Payroll taxes on children\'s wages', p.employerTax + p.employeeTax, 'employer + employee']);
     costs.push(['Children\'s income tax', p.childTax, '']);
   }
-  costs.push(['Strategy contribution & fees', res.rows.contribution, '']);
+  costs.push(['Strategy contribution & Admin Fee', res.rows.contribution, '']);
   costs.push(['Line-item costs', plan.itemCosts, '']);
+  costs.push(['Planning fee', res.rows.fee, '']);
   if (costs.some(([, v]) => Math.abs(v) >= 0.5) || pv) head('Costs');
   for (const [l, v, h] of costs) line(l, 0, v, { good: true, skipZero: true, hint: h, blankBefore: true });
   if (pv) line('Tax on future IRA withdrawals (present value)', pv, 0, { good: true, hint: 'avoided by converting' });
-  line('Total tax liability', none.rows.totalOutlay + pv, plan.liability, { cls: 'sub', good: true, hint: 'tax + costs' });
-  if (res.rows.fee) line('Planning fee', 0, res.rows.fee, { good: true });
+  line('Total tax outlay', none.rows.totalOutlay + pv, plan.liability, { cls: 'sub', good: true, hint: 'tax + costs' });
   return out.join('');
 }
 
@@ -1593,7 +1593,7 @@ export function renderTaxDetail(root, fdIn, _from = {}, handlers) {
         <div><div class="tx-hero-label">${esc(label)}</div>
           <div class="tx-hero-value ${savings < 0 ? 'neg' : ''}">${savings < 0 ? '−' : ''}${money(Math.abs(savings)).replace('−', '')}</div>
           <div class="tx-hero-sub">estimated tax savings · ${esc(a.taxYear.short)}</div></div>
-        <div class="tx-hero-side"><div><span>Total tax liability</span><b>${money(before)} → ${money(plan.liability)}</b></div></div>
+        <div class="tx-hero-side"><div><span>Total tax outlay</span><b>${money(before)} → ${money(plan.liability)}</b></div></div>
       </section>
       ${warnings.length ? `<ul class="tx-warnlist">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       ${extras.map((x) => `<section class="tx-card"><h3>How the ${esc(FOUNDATION[x.id].label)} works</h3><p class="tx-gsub">${esc(CLIENT_BLURB[x.id])}</p>${visual(x)}</section>`).join('')}
@@ -1646,8 +1646,8 @@ function growthHTML(res, opts = {}) {
 // ------------------------------------------------------------------ LEAP: growth, recapture and breakeven
 // The Asset Management LLC account grows at the chosen return less the share taken each year to service
 // the DRO (default 4%, adjustable up to 10%); the tax savings (already net of the contribution and fees)
-// grow at the chosen return. If the client unwinds, every LEAP K-1 loss taken is recaptured as
-// long-term capital gain (20% + 3.8% NIIT + state, at this year's income). The chart centres on when the
+// grow at the chosen return. If the client unwinds, every LEAP K-1 loss taken is recaptured (recaptureTax),
+// taxed as that year's only income. The chart centres on when the
 // invested tax savings alone repay that recapture tax; the account is a bonus on top.
 // LEAP is modeled as a 15-year strategy: the chart and the unwind view run 15 years.
 export const AML = { years: 15, rate: 0.07, dro: 0.04, rates: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1], dros: [0, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1] };
@@ -1669,25 +1669,23 @@ function setAml(el) {
   if (el.dataset.txAml === 'rate') AML.rate = v; else if (el.dataset.txAml === 'dro') AML.dro = v;
 }
 
-/** Extra tax if `gain` of long-term capital gain is added to the client's no-planning return. */
 /**
  * Tax on unwinding LEAP: each part of the K-1 loss comes back taxed like the income it offset (Jack, 2026-12-20):
  * loss that offset business or other ordinary income → ordinary income (regular rates); loss that offset
  * short-term gains → short-term gain (ordinary rates); loss that offset long-term gains → long-term rates.
- * A plain number is taxed as long-term gain.
+ * A plain number is taxed as long-term gain. The client is assumed to have no other income in the unwind year
+ * (user, 2026-12-21), so the recapture fills the brackets from the bottom, after the standard deduction.
  */
 export function recaptureTax(a, gain) {
   const g = typeof gain === 'number' ? { longTerm: gain } : (gain || {});
   const ordinary = Math.max(0, +g.ordinary || 0), shortTerm = Math.max(0, +g.shortTerm || 0), longTerm = Math.max(0, +g.longTerm || 0);
   if (!(ordinary + shortTerm + longTerm > 0.5)) return 0;
-  const none = a.comparison.blocks.base.scenarios.none;
-  const rules = normalizeRules(a.model.rules);
-  const s = JSON.parse(JSON.stringify(none.situation));
-  const before = computeReturn(JSON.parse(JSON.stringify(none.situation)), rules, { ledger: false }).totals.total;
+  const { filingStatus, state, stateCustom, age, spouseAge } = a.model.profile;
+  const s = situationFor({ year: a.model.year, profile: { filingStatus, state, stateCustom, age, spouseAge }, db: {}, roth: {} }, 'base');
   s.income.otherOrdinary += ordinary;   // regular income, as the business income it offset (no SE tax, no QBI)
   s.income.stcg += shortTerm;
   s.income.ltcg += longTerm;
-  return Math.max(0, computeReturn(s, rules, { ledger: false }).totals.total - before);
+  return Math.max(0, computeReturn(s, normalizeRules(a.model.rules), { ledger: false }).totals.total);
 }
 
 /** LEAP's own figures in a result: K-1 losses, contribution + fees, account kept, and the recapture tax. */
@@ -1733,7 +1731,7 @@ const yrsText = (be) => (be < 10 ? be.toFixed(1).replace(/\.0$/, '') : String(Ma
 
 /**
  * "If you unwind after 15 years", laid out as Jack wrote it (2026-12-19): today (tax saved − contribution &
- * Admin Fee = net tax savings, the only money there is to invest; + the account = starting position), after
+ * Admin Fee = gross cash flow savings, the only money there is to invest; + the account = net cash flow), after
  * 15 years (each grows, the account net of the DRO servicing interest = value at 15 years) and at unwind
  * (− recapture = ahead).
  */
@@ -1748,9 +1746,9 @@ export function unwindRows({ acct, savings, recapture, contribution }) {
       ['Today', [
         { label: 'Tax saved', v: savings + contribution, kind: 'saved' },
         { label: 'Less contribution + Admin Fee', v: -contribution, kind: 'cost' },
-        { label: 'Net tax savings', v: savings, total: true, good: true, kind: 'net' },
+        { label: 'Gross cash flow savings', v: savings, total: true, good: true, kind: 'net' },
         { label: 'Plus Asset Management LLC account', v: acct, kind: 'acct' },
-        { label: 'Starting position', v: savings + acct, total: true, kind: 'sub' },
+        { label: 'Net cash flow', v: savings + acct, total: true, kind: 'sub' },
       ]],
       [`After ${T} years (${pctOf(rate)} growth)`, [
         { label: 'Tax savings grow', v: savT - savings, reach: savT, kind: 'grow' },
@@ -1910,7 +1908,7 @@ export function planReportHTML(fd, P, a, clientName = '') {
   const has = P.mode !== 'none' && (P.plan.savings > 0.5 || saved.plan);
   const plan = P.plan;
   const none = a.comparison.blocks.base.scenarios.none;
-  const baseline = has ? plan.baseline : none.rows.liability;
+  const baseline = has ? plan.baseline : none.rows.totalOutlay;
   const agi = Math.max(1, a.income);
 
   // Results
@@ -1919,9 +1917,9 @@ export function planReportHTML(fd, P, a, clientName = '') {
     <div style="font-size:20px;font-weight:bold;">Tax plan summary</div>
     <div style="font-size:12px;opacity:.8;">${clientName ? `${esc(clientName)} · ` : ''}${esc(a.taxYear.label)} · ${esc(FILING_LABEL[p.filingStatus])} · ${esc(a.stateName)} · ${esc(date)}</div></div>`;
   let rows = h('Results');
-  rows += `<tr>${td('Tax liability, no planning')}${num(money(baseline))}</tr>`;
+  rows += `<tr>${td('Total tax outlay, no planning')}${num(money(baseline))}</tr>`;
   if (has) {
-    rows += `<tr>${td('Tax liability with the plan')}${num(money(plan.liability))}</tr>`;
+    rows += `<tr>${td('Total tax outlay with the plan')}${num(money(plan.liability))}</tr>`;
     rows += `<tr>${td(`<b>Tax savings</b> (${esc(planNames(P.sel).join(' + '))})`)}${num(`<b>${money(plan.savings)}</b>`, 'color:#1a7a3c;')}</tr>`;
     rows += `<tr>${td('Effective rate')}${num(`${pctOf(baseline / agi)} → ${pctOf(plan.liability / agi)}`)}</tr>`;
   } else rows += `<tr>${td('No strategies selected.', 'color:#888;')}${td('')}</tr>`;
@@ -1969,11 +1967,12 @@ export function planReportHTML(fd, P, a, clientName = '') {
     const c = strategyComparison(P, { min: 1 });
     if (c) {
       const cell = (v, neg, b) => num(Math.abs(v) < 0.5 ? '—' : `${neg && v > 0 ? '−' : ''}${money(v)}`, b ? 'font-weight:bold;' : '');
-      const anyRecap = c.cols.some((x) => x.recapture > 0.5), anyKept = c.cols.some((x) => x.kept > 0.5);
+      const anyRecap = c.cols.some((x) => x.recapture > 0.5), anyAcct = c.cols.some((x) => x.acct > 0.5), anyPlan = c.cols.some((x) => x.inPlan > 0.5);
       const r = (label, f, neg, b) => `<tr>${td(b ? `<b>${esc(label)}</b>` : esc(label))}${c.cols.map((x) => cell(f(x), neg, b)).join('')}</tr>`;
       out += table(h('Strategy comparison') + `<tr>${td('')}${c.cols.map((x) => num(`<b>${esc(x.label)}</b>`, 'color:#0f2535;')).join('')}</tr>`
-        + r('Tax saved', (x) => x.taxSaved) + r('Contribution & fees', (x) => x.costs, true) + r('Net tax savings', (x) => x.net, false, true)
-        + (anyKept ? r('Kept in your name (account / plan)', (x) => x.kept) : '')
+        + r('Tax saved', (x) => x.taxSaved) + r('Contribution & fees', (x) => x.costs, true) + r('Gross cash flow savings', (x) => x.net, false, true)
+        + (anyAcct ? r('Asset Management LLC account', (x) => x.acct) + r('Net cash flow', (x) => x.netCash, false, true) : '')
+        + (anyPlan ? r("Kept in the owner's benefit plan", (x) => x.inPlan) : '')
         + (anyRecap ? r('Recapture tax on unwinding', (x) => x.recapture, true) : '')
         + r(`After ${c.years} years at ${pctOf(c.rate)}`, (x) => x.later, false, true));
     }
