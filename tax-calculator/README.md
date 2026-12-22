@@ -25,6 +25,10 @@ and Priorities. The code is in `src/site/` (`tax-step.js`, `tax-step.css`).
   also shown as a % of the current liability. **Gross cash flow savings** = tax saved − contribution & fees;
   **net cash flow** adds the Asset Management LLC account.
 - **LEAP recapture** (15-year unwind) is taxed as that year's only income.
+- **Optimal income buffer** (`optimalBuffer`): tries buffers from 0 to 90% and keeps the one that leaves the
+  client furthest ahead after a 15-year unwind (savings invested + account − recapture) at a 7% return and 4%
+  DRO servicing. Clients created from v1.26.0 on use it (`__tax.bufferAuto`), and it follows the selected
+  strategies until the buffer is edited. Earlier clients keep theirs.
 - **Calculation method** (`SITE_RULES` in `tax-step.js`): the workbook's math with these tax-law
   corrections on: federal and state standard deductions, capital gains stacked on ordinary income,
   NIIT (3.8% × lesser of investment income or MAGI over the threshold), the QBI deduction (W-2 wage
