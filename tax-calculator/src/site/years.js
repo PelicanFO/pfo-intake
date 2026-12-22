@@ -24,7 +24,7 @@ const INCOME_AMOUNTS = YEAR_INCOME_KEYS.slice(0, 8);
 /** Answers about one year only: they start empty in the next year. */
 export const YEAR_ONLY_KEYS = ['projected_income', 'income_notes', 'investment_income', 'tax_liability'];
 /** Tax plan settings (form_data.__tax) that carry into the next year. */
-export const TAX_CARRY_KEYS = ['incomeBuffer', 'planningFee', 'params', 'stateRate', 'qbiType', 'qbiWages',
+export const TAX_CARRY_KEYS = ['incomeBuffer', 'bufferAuto', 'planningFee', 'params', 'stateRate', 'qbiType', 'qbiWages',
   'augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'deductions', 'items', 'leapTranches', 'history'];
 // Carryforwards are not copied: last year's opening amounts may have been used up. The tax page offers the
 // amounts left at the end of last year's plan ("Use carryforwards").
@@ -69,7 +69,7 @@ export function rollForward(prev, { fromYear, toYear, plan = null }) {
   for (const k of TAX_CARRY_KEYS) if (t[k] !== undefined) tax[k] = clone(t[k]);
   // Line items are marked with the year they came from, so the review can list them for keep / remove.
   if (Array.isArray(tax.deductions)) tax.deductions = tax.deductions.map((d) => ({ ...d, carried: d.carried || fromYear }));
-  if (tax.incomeBuffer === undefined) tax.incomeBuffer = 0.1;   // the buffer every new plan gets (v1.17.2)
+  if (tax.incomeBuffer === undefined) { tax.incomeBuffer = 0.1; tax.bufferAuto = true; }   // new plans get the optimal buffer (v1.26.0)
   const carried = carriedPlan(plan);
   if (carried) Object.assign(tax, carried);
   out.__tax = tax;
@@ -135,6 +135,7 @@ export function blankYear(prev, { fromYear, toYear }) {
   tax.selectMode = true;   // nothing selected until the advisor picks (never the legacy recommended plan)
   tax.taxYear = 'current';
   tax.incomeBuffer = 0.1;
+  tax.bufferAuto = true;
   out.__tax = tax;
   return { answers: out, notes: { from: fromYear, to: toYear, blank: true, ages: full.notes.ages.filter((k) => IDENTITY_KEYS.includes(k)), kept: full.notes.kept.filter((k) => IDENTITY_KEYS.includes(k)) } };
 }

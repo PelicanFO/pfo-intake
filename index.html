@@ -1005,7 +1005,7 @@ button.cf-tag-year:hover{border-color:var(--navy);}
 // ══════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════
-const APP_VERSION        = 'v1.25.0'; // bump on every deployed change; shown on the login screen
+const APP_VERSION        = 'v1.26.0'; // bump on every deployed change; shown on the login screen
 // Tax page styles, versioned so browsers pick up changes after each deploy (like the tax module).
 document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="tax-calculator/src/site/tax-step.css?v=' + encodeURIComponent(APP_VERSION) + '"/>');
 // Every tax-calculator module is loaded with the release version (an import map), so after a release a
@@ -1505,6 +1505,9 @@ const TAX_SELECT_SINCE = Date.parse('2026-11-18T08:25:32Z');
 // questions); earlier clients keep their prior-year estimates, labelled as prior year.
 // Clients created from v1.17.2 on get a 10% income buffer (strategies leave 10% of income un-offset).
 const TAX_BUFFER_SINCE = Date.parse('2026-11-29T19:35:32Z');
+// Clients created from v1.26.0 on get the optimal income buffer (kept current with the plan until edited).
+const TAX_OPTIMAL_BUFFER_SINCE = Date.parse('2026-12-22T02:09:23Z');
+const newBuffer = created => ({incomeBuffer: 0.1, ...(created >= TAX_OPTIMAL_BUFFER_SINCE ? {bufferAuto: true} : {})});
 const TAX_CURRENT_YEAR_SINCE = Date.parse('2026-11-29T17:55:11Z');
 const clientCreatedAt = new Map();   // client id -> created_at (ms)
 let taxRecCache = null;   // the client record the tax page last loaded (for the Plan years card)
@@ -1535,7 +1538,7 @@ async function openTaxStep(view) {
   const stamp = {};
   if (t.selectMode === undefined && created >= TAX_SELECT_SINCE) stamp.selectMode = true;
   if (t.taxYear === undefined && created >= TAX_CURRENT_YEAR_SINCE) stamp.taxYear = 'current';
-  if (t.incomeBuffer === undefined && created >= TAX_BUFFER_SINCE) stamp.incomeBuffer = 0.1;
+  if (t.incomeBuffer === undefined && created >= TAX_BUFFER_SINCE) Object.assign(stamp, newBuffer(created));
   if (Object.keys(stamp).length) {
     currentFormData.__tax = {...t, ...stamp};
     autosave();
@@ -1663,7 +1666,7 @@ function taxFormData(fd, clientId, year) {
   const created = clientCreatedAt.get(String(clientId));
   const add = {};
   if (t.taxYear === undefined && created >= TAX_CURRENT_YEAR_SINCE) add.taxYear = 'current';
-  if (t.incomeBuffer === undefined && created >= TAX_BUFFER_SINCE) add.incomeBuffer = 0.1;
+  if (t.incomeBuffer === undefined && created >= TAX_BUFFER_SINCE) Object.assign(add, newBuffer(created));
   const out = Object.keys(add).length ? {...fd, __tax: {...t, ...add}} : {...fd};
   // A one-year client with no known creation date keeps the module's default year (as before plan years).
   const known = clientCreatedAt.has(String(clientId)) || clientYears(clientId).years.length > 1;

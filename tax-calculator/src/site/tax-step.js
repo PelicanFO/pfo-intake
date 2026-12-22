@@ -206,8 +206,9 @@ export function intakeToModel(fdIn = {}) {
   if (cfw && ['charitable', 'capitalLoss', 'nol', 'credit'].some((k) => num(cfw[k]) > 0)) {
     p.carryforwards = { from: cfw.from || null, charitable: num(cfw.charitable), capitalLoss: num(cfw.capitalLoss), nol: num(cfw.nol), credit: num(cfw.credit) };
   }
-  // Income buffer (v1.17.2): the share of income each strategy leaves un-offset. New clients are stamped
-  // 10%; clients from before keep 0% (their figures don't change) unless it's set under Scenario options.
+  // Income buffer (v1.17.2): the share of income each strategy leaves un-offset. New clients (v1.26.0) get
+  // the optimal one (bufferAuto, see optimalBuffer); earlier clients keep the 10% or 0% they had unless it's
+  // changed under Scenario options.
   m.incomeBuffer = incomeBufferOf(saved);
   m.db.contribution = num(saved.dbContribution);
   m.roth.conversion = num(saved.rothConversion);
@@ -343,7 +344,9 @@ export function dbSuggestion(fd = {}) {
   if (base.income <= 0 || p.businessIncome < 50000) return null;
   const baseTax = base.comparison.blocks.base.scenarios.none.rows.totalTax;
   // At most 90% of business income, less if the income buffer is larger.
-  const share = Math.min(SIZING.dbShareOfBusiness, 1 - base.model.incomeBuffer);
+  // (An automatic buffer is picked after the plan contribution, so it doesn't limit it.)
+  const auto = saved.bufferAuto || saved.bufferBest;
+  const share = Math.min(SIZING.dbShareOfBusiness, auto ? 1 : 1 - base.model.incomeBuffer);
   const cap = floorTo(Math.min(dbMaxForAge(fd.age), p.businessIncome * share), 5000);
   const amounts = [];
   const dbStep = cap > 300000 ? 50000 : 25000;
@@ -362,14 +365,67 @@ let autoDbCache = { key: null, value: null };
 /**
  * The DB plan is applied automatically: when no contribution has been entered (field never set),
  * the suggested amount is used. An entered amount, including 0 to turn it off, always wins.
+ * The income buffer is then set to the optimal one, for clients on the automatic buffer.
  */
-export function withAutoDb(fd = {}) {
+export const withAutoDb = (fd = {}) => withAutoBuffer(withDbAmount(fd));
+function withDbAmount(fd) {
   const saved = fd.__tax || {};
   if (saved.dbContribution !== undefined && saved.dbContribution !== null && saved.dbContribution !== '') return fd;
   const key = JSON.stringify(fd);
   if (autoDbCache.key !== key) autoDbCache = { key, value: dbSuggestion(fd) };
   const s = autoDbCache.value;
   return s ? { ...fd, __tax: { ...saved, dbContribution: s.amount, dbAuto: true } } : fd;
+}
+
+// ------------------------------------------------------------------ optimal income buffer
+// Optimal = the client is furthest ahead after a 15-year LEAP unwind (user, 2026-12-21): the plan's savings
+// invested + the Asset Management LLC account − the recapture tax. Always at the default 7% return and 4%
+// DRO servicing, so the growth controls on the page (which aren't saved) never change the plan's figures.
+export const BUFFER_BASIS = Object.freeze({ years: 15, rate: 0.07, dro: 0.04 });
+export const DEFAULT_BUFFER = 0.1;   // when no strategy is affected by the buffer
+
+/** Where the plan stands after 15 years at one buffer, or null when its advanced strategy doesn't lower tax. */
+export function aheadAtBuffer(fd, buffer) {
+  const saved = fd.__tax || {};
+  const f = { ...fd, __tax: { ...saved, incomeBuffer: buffer, bufferAuto: undefined, bufferBest: true } };
+  const a = analyze(f);
+  const { ctx } = contextFor(f, a);
+  let sel;
+  if (!saved.plan && !saved.selectMode) sel = legacyRecommended(f);
+  else {
+    const picked = (saved.plan && saved.plan.adv) || [];
+    const adv = picked.length ? picked : ['leap'];   // nothing advanced selected yet: what LEAP would use
+    sel = normalize(ctx, { ...(saved.plan || EMPTY_SEL), adv });
+  }
+  if (!sel.adv.length) return null;
+  const p = computePlan(ctx, sel);
+  if (p.savings <= computePlan(ctx, { ...sel, adv: [] }).savings + 0.5) return null;
+  return leapAhead({ ...leapFacts(p.res, a), savings: p.savings, rate: BUFFER_BASIS.rate, dro: BUFFER_BASIS.dro }, BUFFER_BASIS.years);
+}
+
+/** The optimal buffer for the plan as selected (0–90%, to the nearest 1%): tries every 5%, then every 1% around the best two. */
+export function optimalBuffer(fd = {}) {
+  if (analyze(fd).income <= 0) return DEFAULT_BUFFER;
+  const tried = new Map();
+  const at = (n) => { if (!tried.has(n)) tried.set(n, aheadAtBuffer(fd, n / 100)); return tried.get(n); };
+  const ranked = () => [...tried].filter(([, v]) => v !== null).sort((x, y) => (Math.abs(y[1] - x[1]) > 0.5 ? y[1] - x[1] : x[0] - y[0]));
+  for (let n = 0; n <= 90; n += 5) at(n);
+  for (const [n] of ranked().slice(0, 2)) for (let k = Math.max(0, n - 4); k <= Math.min(90, n + 4); k++) at(k);
+  const best = ranked()[0];
+  return best ? best[0] / 100 : DEFAULT_BUFFER;
+}
+
+const bufferCache = new Map();
+function withAutoBuffer(fd) {
+  const saved = fd.__tax || {};
+  if (!saved.bufferAuto) return fd;
+  const key = JSON.stringify(fd);
+  if (!bufferCache.has(key)) {
+    if (bufferCache.size > 7) bufferCache.delete(bufferCache.keys().next().value);
+    bufferCache.set(key, optimalBuffer(fd));
+  }
+  const { bufferAuto, ...rest } = saved;
+  return { ...fd, __tax: { ...rest, incomeBuffer: bufferCache.get(key), bufferBest: true } };
 }
 
 export function suggestions(fd = {}) {
@@ -796,6 +852,7 @@ export function renderTaxStep(root, fd, handlers) {
     const f = effective();
     const a = analyze(f);
     showLineItemNotes(optionsEl, f);
+    syncBuffer(optionsEl, f);
     headEl.innerHTML = docHeadHTML(a, handlers.clientName);
     if (view === '1040' && a.income > 0) {
       resultsEl.innerHTML = draftsHTML(form1040Drafts(f, handlers.clientName));
@@ -829,7 +886,7 @@ export function renderTaxStep(root, fd, handlers) {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-tx-detail]')) { e.preventDefault(); e.target.click(); }
   });
   root.onclick = (e) => {
-    if (e.target.closest('label, input, textarea, summary')) return;
+    if (e.target.closest('label, input, textarea, summary') && !e.target.closest('button')) return;
     const vw = e.target.closest('[data-tx-view]');
     if (vw) { setView(vw.dataset.txView); return; }
     const dt = e.target.closest('[data-tx-draft]');
@@ -903,6 +960,7 @@ function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
       if (CARRY_FIELDS.some(([k]) => cf[k])) saved.carryforwards = cf; else delete saved.carryforwards;
     } else if (key === 'incomeBuffer') {
       saved.incomeBuffer = Math.min(0.9, Math.max(0, num(el.value) / 100));
+      delete saved.bufferAuto;
     } else if (key === 'stateRate') {
       saved.stateRate = el.value === '' ? null : num(el.value) / 100;
     } else if (key === 'qbiType') {
@@ -966,6 +1024,7 @@ function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
       return true;
     }
     if (e.target.closest('[data-tx-autodb]')) { delete saved.dbContribution; drawOptions(); now(); return true; }
+    if (e.target.closest('[data-tx-optbuffer]')) { saved.bufferAuto = true; drawOptions(); now(); return true; }
     if (e.target.closest('[data-tx-reset]')) {
       delete saved.params;
       delete saved.planningFee;
@@ -1376,6 +1435,17 @@ function simplifyWarning(w) {
 }
 
 export const CARRY_FIELDS = [['charitable', 'Charitable'], ['capitalLoss', 'Capital loss'], ['nol', 'Net operating loss'], ['credit', 'Business credit']];
+const bufferText = (b) => +(b * 100).toFixed(2);
+const bufferHint = (saved) => `<span data-tx-buffer-hint>${saved.bufferBest ? 'Optimal: furthest ahead after 15 years.' : '<button type="button" class="tx-link" data-tx-optbuffer>Optimal income buffer</button>'}</span>`;
+/** Keeps the buffer field current when the plan changes (the optimal buffer moves with it), without redrawing the options. */
+function syncBuffer(el, fd) {
+  const hint = el.querySelector('[data-tx-buffer-hint]');
+  if (!hint) return;
+  const saved = fd.__tax || {};
+  hint.outerHTML = bufferHint(saved);
+  const inp = el.querySelector('[data-tax="incomeBuffer"]');
+  if (saved.bufferBest && inp) inp.value = bufferText(incomeBufferOf(saved));
+}
 function optionsHTML(built, saved, fd, { addScope = 'plan' } = {}) {
   const m = built.model;
   const field = (key, label, value, hint, kind = 'money') => `<label class="tx-field"><span>${esc(label)}</span>
@@ -1384,7 +1454,7 @@ function optionsHTML(built, saved, fd, { addScope = 'plan' } = {}) {
   const taxDeferred = taxDeferredBalance(fd);
   let html = `<section class="tx-card tx-items tx-items-aside">${lineItemsEditorHTML(saved, { cls: 'tx-li-narrow', addScope })}</section>
     <section class="tx-card tx-options"><h3>Scenario options</h3>`;
-  html += field('incomeBuffer', 'Income buffer', +(m.incomeBuffer * 100).toFixed(2), 'Share of income each strategy leaves un-offset, in case actual income comes in lower.', 'pct');
+  html += field('incomeBuffer', 'Income buffer', bufferText(m.incomeBuffer), bufferHint(saved), 'pct');
   if (built.stateCode === 'CUSTOM') {
     const v = saved.stateRate !== undefined && saved.stateRate !== null ? +(saved.stateRate * 100).toFixed(3) : (built.stateRate ? +(built.stateRate * 100).toFixed(2) : '');
     html += field('stateRate', `${built.stateName} income tax rate`, v, built.stateRateSource === 'intake' ? `Estimated from the ${built.taxYear.basis === 'current' ? 'current' : 'prior'}-year state tax in the intake.` : 'Approximate flat rate on income.', 'pct');
@@ -1543,6 +1613,7 @@ export function renderTaxDetail(root, fdIn, _from = {}, handlers) {
   const draw = () => {
     const fd = effective();
     const a = analyze(fd);
+    syncBuffer(optionsEl, fd);
     if (a.income <= 0) {
       builderEl.innerHTML = '';
       mainEl.innerHTML = '<section class="tx-card tx-empty"><h3>No income entered yet</h3><p>Add the client\'s income in the intake to build the tax plan.</p></section>';

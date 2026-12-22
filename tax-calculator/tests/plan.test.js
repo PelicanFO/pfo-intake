@@ -1,6 +1,7 @@
 // The combined tax plan (src/site/plan.js): strategies computed together.
 import { suite } from './harness.js';
-import { analyze, planFor, withAutoDb, foundationResult, taxSummary, recaptureRepaid, leapAhead, leapFacts, recaptureTax, detailSel, taxYearOf, intakeToModel , AML, form1040Drafts, form1040Document, form1040EmailDocument } from '../src/site/tax-step.js';
+import { analyze, planFor, withAutoDb, optimalBuffer, aheadAtBuffer, foundationResult, taxSummary, recaptureRepaid, leapAhead, leapFacts, recaptureTax, detailSel, taxYearOf, intakeToModel , AML, form1040Drafts, form1040Document, form1040EmailDocument } from '../src/site/tax-step.js';
+import { rollForward } from '../src/site/years.js';
 import { form1040Lines } from '../src/site/form1040.js';
 import { computePlan, normalize, planSteps, attribution, prune, marginal, scenarioFor, ADV_ORDER } from '../src/site/plan.js';
 
@@ -284,6 +285,29 @@ suite('Income buffer', (t) => {
   t.ok(a10.comparison.blocks.base.scenarios.leap.savings < a0.comparison.blocks.base.scenarios.leap.savings, 'a buffer means smaller savings');
   const manual = analyze({ ...fd, __tax: { ...(fd.__tax || {}), incomeBuffer: 0.1 } });
   t.ok(manual.comparison.blocks.base.scenarios.leap.ledger.sections.some((s) => s.lines.some((l) => /income buffer/.test(l.calc || ''))), 'shown in the sizing calculation');
+});
+
+suite('Optimal income buffer', (t) => {
+  const none = { ded: false, db: false, augusta: false, payroll: false, roth: false, adv: [] };
+  const fd = (tax = {}) => ({ filing_status: 'Married filing jointly', state: 'Louisiana', age: '52', business_income: '1500000', __tax: { selectMode: true, dbContribution: 0, incomeBuffer: 0.1, ...tax } });
+  const leap = { ...none, adv: ['leap'] };
+  const auto = fd({ bufferAuto: true, plan: leap }), f = withAutoDb(auto), best = f.__tax.incomeBuffer;
+  let top = null;
+  for (let n = 0; n <= 90; n++) { const v = aheadAtBuffer(auto, n / 100); if (v !== null && (top === null || v > top.v + 0.5)) top = { n, v }; }
+  t.close(best * 100, top.n, 0.001, `the same buffer as trying every 1% (${top.n}%)`);
+  const P = planFor(f), lf = leapFacts(P.plan.res, P.a);
+  t.close(leapAhead({ ...lf, savings: P.plan.savings, rate: 0.07, dro: 0.04 }, 15), top.v, 0.01, 'measured as savings + account − recapture after 15 years');
+  t.ok(top.v > aheadAtBuffer(auto, 0) && top.v > aheadAtBuffer(auto, 0.1), 'further ahead than no buffer and 10%');
+  t.ok(JSON.stringify(withAutoDb(f)) === JSON.stringify(f), 'resolving twice changes nothing');
+  const rate = AML.rate; AML.rate = 0.04;
+  t.equal(optimalBuffer(auto), best, 'the growth controls on the page do not move it'); AML.rate = rate;
+  t.ok(withAutoDb(fd({ bufferAuto: true, plan: { ...none, adv: ['film'] } })).__tax.incomeBuffer !== best, 'follows the selected strategies');
+  t.equal(withAutoDb(fd({ bufferAuto: true, plan: none })).__tax.incomeBuffer, best, 'nothing selected: what LEAP would use');
+  t.equal(withAutoDb(fd({ plan: leap })).__tax.incomeBuffer, 0.1, 'a buffer that was entered is kept');
+  t.equal(withAutoDb({ ...fd({ plan: leap }), __tax: {dbContribution: 0} }).__tax.incomeBuffer, undefined, 'existing clients without one are unchanged');
+  t.equal(withAutoDb({ __tax: { bufferAuto: true } }).__tax.incomeBuffer, 0.1, 'no income yet: 10%');
+  const rolled = (tax) => rollForward({ __tax: tax }, { fromYear: 2026, toYear: 2027 }).answers.__tax;
+  t.ok(rolled({}).bufferAuto && rolled({ incomeBuffer: 0.1, bufferAuto: true }).bufferAuto && !rolled({ incomeBuffer: 0.2 }).bufferAuto, 'next year: optimal carries, an entered buffer stays entered');
 });
 
 suite('Line items: income, itemized, capital loss, credit', (t) => {
