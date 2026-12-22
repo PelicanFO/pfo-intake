@@ -25,7 +25,7 @@ const INCOME_AMOUNTS = YEAR_INCOME_KEYS.slice(0, 8);
 export const YEAR_ONLY_KEYS = ['projected_income', 'income_notes', 'investment_income', 'tax_liability'];
 /** Tax plan settings (form_data.__tax) that carry into the next year. */
 export const TAX_CARRY_KEYS = ['incomeBuffer', 'bufferAuto', 'planningFee', 'params', 'stateRate', 'qbiType', 'qbiWages',
-  'augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'deductions', 'items', 'leapTranches', 'history'];
+  'augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'unwindIncome', 'deductions', 'items', 'leapTranches', 'history'];
 // Carryforwards are not copied: last year's opening amounts may have been used up. The tax page offers the
 // amounts left at the end of last year's plan ("Use carryforwards").
 

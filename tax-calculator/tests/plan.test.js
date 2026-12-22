@@ -287,19 +287,21 @@ suite('Income buffer', (t) => {
   t.ok(manual.comparison.blocks.base.scenarios.leap.ledger.sections.some((s) => s.lines.some((l) => /income buffer/.test(l.calc || ''))), 'shown in the sizing calculation');
 });
 
-suite('Optimal income buffer', (t) => {
+suite('Suggested income buffer', (t) => {
   const none = { ded: false, db: false, augusta: false, payroll: false, roth: false, adv: [] };
   const fd = (tax = {}) => ({ filing_status: 'Married filing jointly', state: 'Louisiana', age: '52', business_income: '1500000', __tax: { selectMode: true, dbContribution: 0, incomeBuffer: 0.1, ...tax } });
   const leap = { ...none, adv: ['leap'] };
   const auto = fd({ bufferAuto: true, plan: leap }), f = withAutoDb(auto), best = f.__tax.incomeBuffer;
   let top = null;
-  for (let n = 5; n <= 90; n++) { const v = aheadAtBuffer(auto, n / 100); if (v !== null && (top === null || v > top.v + 0.5)) top = { n, v }; }
+  for (let n = 5; n <= 50; n++) { const v = aheadAtBuffer(auto, n / 100); if (v !== null && (top === null || v > top.v + 0.5)) top = { n, v }; }
   t.close(best * 100, top.n, 0.001, `the same buffer as trying every 1% (${top.n}%)`);
   const P = planFor(f), lf = leapFacts(P.plan.res, P.a);
   t.close(leapAhead({ ...lf, savings: P.plan.savings, rate: 0.07, dro: 0.04 }, 15), top.v, 0.01, 'measured as savings + account − recapture after 15 years');
   t.ok(top.v > aheadAtBuffer(auto, 0) && top.v > aheadAtBuffer(auto, 0.1), 'further ahead than no buffer and 10%');
   const high = { ...auto, w2_income: '500000' };
   t.ok(aheadAtBuffer(high, 0) > aheadAtBuffer(high, 0.05) && optimalBuffer(high) === 0.05, 'never below 5%, even where 0% would do better');
+  const mid = { ...auto, business_income: '850000' };
+  t.ok(aheadAtBuffer(mid, 0.6) > aheadAtBuffer(mid, 0.5) && optimalBuffer(mid) <= 0.5, 'never above 50%, even where more would do better');
   t.ok(JSON.stringify(withAutoDb(f)) === JSON.stringify(f), 'resolving twice changes nothing');
   const rate = AML.rate; AML.rate = 0.04;
   t.equal(optimalBuffer(auto), best, 'the growth controls on the page do not move it'); AML.rate = rate;
@@ -310,6 +312,26 @@ suite('Optimal income buffer', (t) => {
   t.equal(withAutoDb({ __tax: { bufferAuto: true } }).__tax.incomeBuffer, 0.1, 'no income yet: 10%');
   const rolled = (tax) => rollForward({ __tax: tax }, { fromYear: 2026, toYear: 2027 }).answers.__tax;
   t.ok(rolled({}).bufferAuto && rolled({ incomeBuffer: 0.1, bufferAuto: true }).bufferAuto && !rolled({ incomeBuffer: 0.2 }).bufferAuto, 'next year: optimal carries, an entered buffer stays entered');
+});
+
+suite('LEAP: other income in year 15', (t) => {
+  const fd = (tax = {}) => ({ filing_status: 'Married filing jointly', state: 'Louisiana', age: '52', business_income: '1500000', __tax: { selectMode: true, dbContribution: 0, incomeBuffer: 0.1, plan: { adv: ['leap'] }, ...tax } });
+  const at = (v) => { const P = planFor(fd(v ? { unwindIncome: v } : {})); return { P, lf: leapFacts(P.plan.res, P.a) }; };
+  const none = at(0), some = at(300000);
+  t.ok(some.lf.recapture > none.lf.recapture + 10000, 'other income puts the recapture in higher brackets');
+  t.close(some.P.plan.savings, none.P.plan.savings, 0.01, "this year's savings don't change");
+  // $1.35M K-1 on top of $300k: the tax on $1.65M less the tax on $300k.
+  const all = recaptureTax(none.P.a, { ordinary: some.lf.bizK1 + 300000 }), base = recaptureTax(none.P.a, { ordinary: 300000 });
+  t.close(some.lf.recapture, all - base, 0.01, 'only the tax the recapture adds is counted');
+  t.equal(rollForward(fd({ unwindIncome: 300000 }), { fromYear: 2026, toYear: 2027 }).answers.__tax.unwindIncome, 300000, 'carries to the next year');
+});
+
+suite('Existing clients keep their strategies under the business loss limit', (t) => {
+  const fd = { filing_status: 'Single', state: 'Louisiana', w2_income: '1000000', lt_cap_gains: '500000', __tax: {} };
+  const P = planFor(fd), N = planFor({ ...fd, __tax: { selectMode: true } });
+  t.equal(P.sel.adv.join(), 'film', 'no saved selection: still Film, as before the limit');
+  t.close(P.plan.res.situation.businessLosses[0].amount, 256000, 0.01, 'with the figures under the limit');
+  t.ok(N.rec.adv.join() !== 'film' && N.sel.adv.length === 0, 'new clients: recommended under the limit, nothing selected');
 });
 
 suite('Line items: income, itemized, capital loss, credit', (t) => {

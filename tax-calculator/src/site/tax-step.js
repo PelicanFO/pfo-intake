@@ -221,6 +221,10 @@ export function intakeToModel(fdIn = {}) {
   for (const [sid, vals] of Object.entries(saved.params || {})) if (params[sid]) Object.assign(params[sid], vals);
   m.params = params;
   m.rules = { ...SITE_RULES };
+  // Picking an earlier client's strategies (legacyRecommended): the rules they were picked under.
+  if (fdIn.__pickRules) m.rules.excessBusinessLoss = false;
+  // Other income in the year LEAP unwinds (Strategy assumptions; blank = none).
+  if (num(saved.unwindIncome) > 0) m.unwindIncome = num(saved.unwindIncome);
   // Film is sized to fill the 12% bracket in every block (the workbook's DB / Roth blocks default to a
   // 100% income offset, which over-sizes it once QBI and the standard deduction are counted).
   const fill12 = { film: { film: { offset: { fillToBracket: 0.12 } } } };
@@ -385,7 +389,8 @@ export const BUFFER_BASIS = Object.freeze({ years: 15, rate: 0.07, dro: 0.04 });
 // Maximizing dollars at 7% is also the IRR rule: extra LEAP is taken while the tax it saves now costs less than
 // 7% a year to repay at the unwind.
 export const DEFAULT_BUFFER = 0.1;   // when no strategy is affected by the buffer
-export const MIN_BUFFER = 0.05;      // the automatic buffer is never lower (user, 2026-12-21); an entered one can be
+// The suggested buffer stays within these (user, 2026-12-21); an entered one can be anything from 0 to 90%.
+export const MIN_BUFFER = 0.05, MAX_BUFFER = 0.5;
 
 /** Where the plan stands after 15 years at one buffer, or null when its advanced strategy doesn't lower tax. */
 export function aheadAtBuffer(fd, buffer) {
@@ -406,15 +411,15 @@ export function aheadAtBuffer(fd, buffer) {
   return leapAhead({ ...leapFacts(p.res, a), savings: p.savings, rate: BUFFER_BASIS.rate, dro: BUFFER_BASIS.dro }, BUFFER_BASIS.years);
 }
 
-/** The optimal buffer for the plan as selected (5–90%, to the nearest 1%): tries every 5%, then every 1% around the best three. */
+/** The optimal buffer for the plan as selected (5–50%, to the nearest 1%): tries every 5%, then every 1% around the best three. */
 export function optimalBuffer(fd = {}) {
   if (analyze(fd).income <= 0) return DEFAULT_BUFFER;
   const tried = new Map();
   const at = (n) => { if (!tried.has(n)) tried.set(n, aheadAtBuffer(fd, n / 100)); return tried.get(n); };
   const ranked = () => [...tried].filter(([, v]) => v !== null).sort((x, y) => (Math.abs(y[1] - x[1]) > 0.5 ? y[1] - x[1] : x[0] - y[0]));
-  const low = Math.round(MIN_BUFFER * 100);
-  for (let n = low; n <= 90; n += 5) at(n);
-  for (const [n] of ranked().slice(0, 3)) for (let k = Math.max(low, n - 4); k <= Math.min(90, n + 4); k++) at(k);
+  const low = Math.round(MIN_BUFFER * 100), high = Math.round(MAX_BUFFER * 100);
+  for (let n = low; n <= high; n += 5) at(n);
+  for (const [n] of ranked().slice(0, 3)) for (let k = Math.max(low, n - 4); k <= Math.min(high, n + 4); k++) at(k);
   const best = ranked()[0];
   return best ? best[0] / 100 : DEFAULT_BUFFER;
 }
@@ -582,11 +587,13 @@ export function planFor(fd) {
   return P;
 }
 
-// The recommended plan as picked before v1.15.3, with the charitable gift limited to 30% of AGI.
+// The recommended plan as it was always picked for earlier clients: the charitable gift limited to 30% of AGI
+// (before v1.15.3) and no business loss limit (before v1.28.0). New rules change their figures, never which
+// strategies are selected (user, 2026-12-21).
 function legacyRecommended(fd) {
   const saved = fd.__tax || {};
   const params = { ...(saved.params || {}), charitable: { giftType: 'property', ...(saved.params?.charitable || {}) } };
-  const f = { ...fd, __tax: { ...saved, params } };
+  const f = { ...fd, __pickRules: true, __tax: { ...saved, params } };
   return recommendedPlan(contextFor(f, analyze(f)).ctx);
 }
 
@@ -969,7 +976,7 @@ function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
       saved.stateRate = el.value === '' ? null : num(el.value) / 100;
     } else if (key === 'qbiType') {
       if (el.value) saved.qbiType = el.value; else delete saved.qbiType;
-    } else if (['augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'qbiWages'].includes(key) && el.value.trim() === '') {
+    } else if (['augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'qbiWages', 'unwindIncome'].includes(key) && el.value.trim() === '') {
       delete saved[key]; // blank = estimated from the intake
     } else {
       saved[key] = num(el.value);
@@ -1032,7 +1039,7 @@ function asideEvents(saved, effective, optionsEl, { draw, drawOptions, save }) {
     if (e.target.closest('[data-tx-reset]')) {
       delete saved.params;
       delete saved.planningFee;
-      for (const k of ['augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'qbiType', 'qbiWages']) delete saved[k];
+      for (const k of ['augustaDays', 'augustaRate', 'payrollKids', 'payrollWage', 'qbiType', 'qbiWages', 'unwindIncome']) delete saved[k];
       drawOptions(); now(); return true;
     }
     return false;
@@ -1216,7 +1223,7 @@ function strategyComparisonHTML(P) {
     ${row('Tax saved', (x) => x.taxSaved)}
     ${row(anyAcct ? 'Contribution & fees (excl. account)' : 'Contribution & fees', (x) => x.costs - x.acct, { neg: true })}
     ${row('Gross cash flow savings', (x) => x.gross, { strong: true })}
-    ${anyAcct ? row('Asset Management LLC account', (x) => x.acct, { neg: true }) + row('Net cash flow', (x) => x.net, { strong: true }) : ''}
+    ${anyAcct ? row('Asset Management LLC account', (x) => x.acct, { neg: true }) + row('Net cash flow savings', (x) => x.net, { strong: true }) : ''}
     ${anyPlan ? row("Kept in the owner's benefit plan", (x) => x.inPlan) : ''}
     ${anyRecap ? row('Recapture tax on unwinding', (x) => x.recapture, { neg: true }) : ''}
     ${row(`After ${T} years at ${pctOf(rate)}`, (x) => x.later, { strong: true })}
@@ -1440,7 +1447,7 @@ function simplifyWarning(w) {
 
 export const CARRY_FIELDS = [['charitable', 'Charitable'], ['capitalLoss', 'Capital loss'], ['nol', 'Net operating loss'], ['credit', 'Business credit']];
 const bufferText = (b) => +(b * 100).toFixed(2);
-const bufferHint = (saved) => `<span data-tx-buffer-hint>${saved.bufferBest ? 'Optimal: furthest ahead after 15 years.' : '<button type="button" class="tx-link" data-tx-optbuffer>Optimal income buffer</button>'}</span>`;
+const bufferHint = (saved) => `<span data-tx-buffer-hint>${saved.bufferBest ? 'Suggested: furthest ahead after 15 years.' : '<button type="button" class="tx-link" data-tx-optbuffer>Suggested income buffer</button>'}</span>`;
 /** Keeps the buffer field current when the plan changes (the optimal buffer moves with it), without redrawing the options. */
 function syncBuffer(el, fd) {
   const hint = el.querySelector('[data-tx-buffer-hint]');
@@ -1499,6 +1506,7 @@ function optionsHTML(built, saved, fd, { addScope = 'plan' } = {}) {
       const v = m.params[s.id][p.key];
       html += `<label class="tx-field tx-field-sm"><span>${esc(p.label)}</span><span class="tx-input ${p.type === 'pct' ? 'tx-pct' : ''}"><input type="text" inputmode="decimal" data-tax="param:${s.id}:${p.key}:${p.type}" value="${p.type === 'pct' ? +(v * 100).toFixed(4) : v}"></span></label>`;
     }
+    if (s.id === 'leap') html += plain('unwindIncome', `Other income in year ${AML.years}`, num(saved.unwindIncome) ? commas(saved.unwindIncome) : '', '0', '', 'tx-money');
   }
   const cf = saved.carryforwards || {};
   html += `<div class="tx-assume-title">Carryforwards from last year's return</div>`;
@@ -1722,7 +1730,7 @@ function growthHTML(res, opts = {}) {
 // The Asset Management LLC account grows at the chosen return less the share taken each year to service
 // the DRO (default 4%, adjustable up to 10%); the tax savings (already net of the contribution and fees)
 // grow at the chosen return. If the client unwinds, every LEAP K-1 loss taken is recaptured (recaptureTax),
-// taxed as that year's only income. The chart centres on when the
+// taxed on top of any other income assumed for that year (none unless entered). The chart centres on when the
 // invested tax savings alone repay that recapture tax; the account is a bonus on top.
 // LEAP is modeled as a 15-year strategy: the chart and the unwind view run 15 years.
 export const AML = { years: 15, rate: 0.07, dro: 0.04, rates: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1], dros: [0, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1] };
@@ -1749,7 +1757,8 @@ function setAml(el) {
  * loss that offset business or other ordinary income → ordinary income (regular rates); loss that offset
  * short-term gains → short-term gain (ordinary rates); loss that offset long-term gains → long-term rates.
  * A plain number is taxed as long-term gain. The client is assumed to have no other income in the unwind year
- * (user, 2026-12-21), so the recapture fills the brackets from the bottom, after the standard deduction.
+ * (user, 2026-12-21) unless some is entered under Strategy assumptions; the recapture stacks on top of it, and
+ * only the tax it adds is counted.
  */
 export function recaptureTax(a, gain) {
   const g = typeof gain === 'number' ? { longTerm: gain } : (gain || {});
@@ -1757,10 +1766,13 @@ export function recaptureTax(a, gain) {
   if (!(ordinary + shortTerm + longTerm > 0.5)) return 0;
   const { filingStatus, state, stateCustom, age, spouseAge } = a.model.profile;
   const s = situationFor({ year: a.model.year, profile: { filingStatus, state, stateCustom, age, spouseAge }, db: {}, roth: {} }, 'base');
+  const tax = () => computeReturn(s, normalizeRules(a.model.rules), { ledger: false }).totals.total;
+  s.income.otherOrdinary += a.model.unwindIncome || 0;
+  const without = a.model.unwindIncome ? tax() : 0;
   s.income.otherOrdinary += ordinary;   // regular income, as the business income it offset (no SE tax, no QBI)
   s.income.stcg += shortTerm;
   s.income.ltcg += longTerm;
-  return Math.max(0, computeReturn(s, normalizeRules(a.model.rules), { ledger: false }).totals.total);
+  return Math.max(0, tax() - without);
 }
 
 /** LEAP's own figures in a result: K-1 losses, contribution + fees, account kept, and the recapture tax. */
@@ -1824,11 +1836,11 @@ export function unwindRows({ acct, savings, recapture, contribution }) {
         { label: 'Less contribution + Admin Fee (excl. account)', v: -(contribution - acct), kind: 'cost' },
         { label: 'Gross cash flow savings', v: savings + acct, total: true, kind: 'sub' },
         { label: 'Less Asset Management LLC account', v: -acct, kind: 'cost' },
-        { label: 'Net cash flow', v: savings, total: true, good: true, kind: 'net' },
+        { label: 'Net cash flow savings', v: savings, total: true, good: true, kind: 'net' },
       ]],
       [`After ${T} years (${pctOf(rate)} growth)`, [
         { label: 'Tax savings grow', v: savT - savings, reach: savT, kind: 'grow' },
-        { label: 'Account comes back, net of interest', v: acctT, kind: 'acct' },
+        { label: 'Asset Management LLC Account Value', v: acctT, kind: 'acct' },
         { label: `Value at ${T} years`, v: value, total: true, kind: 'sub' },
       ]],
       ['At unwind', [
@@ -2019,6 +2031,7 @@ export function planReportHTML(fd, P, a, clientName = '') {
   if (P.sel.db || num0(saved.dbContribution)) opts.push(["Owner's benefit plan contribution", m.db.contribution]);
   if (P.sel.roth || num0(saved.rothConversion)) opts.push(['Roth conversion', m.roth.conversion]);
   if (num0(m.profile.planningFee)) opts.push(['Planning fee', m.profile.planningFee]);
+  if (P.sel.adv.includes('leap') && m.unwindIncome) opts.push([`LEAP: other income in year ${AML.years}`, m.unwindIncome]);
   if (P.sel.augusta) opts.push(['Augusta Rule', `${P.aug.days} days × ${money(P.aug.rate)}`]);
   if (P.sel.payroll) opts.push(['Family Payroll', `${P.pay.count} × ${money(P.pay.wage)}`]);
   for (const id of P.sel.adv) {
@@ -2047,7 +2060,7 @@ export function planReportHTML(fd, P, a, clientName = '') {
       const r = (label, f, neg, b) => `<tr>${td(b ? `<b>${esc(label)}</b>` : esc(label))}${c.cols.map((x) => cell(f(x), neg, b)).join('')}</tr>`;
       out += table(h('Strategy comparison') + `<tr>${td('')}${c.cols.map((x) => num(`<b>${esc(x.label)}</b>`, 'color:#0f2535;')).join('')}</tr>`
         + r('Tax saved', (x) => x.taxSaved) + r(anyAcct ? 'Contribution & fees (excl. account)' : 'Contribution & fees', (x) => x.costs - x.acct, true) + r('Gross cash flow savings', (x) => x.gross, false, true)
-        + (anyAcct ? r('Asset Management LLC account', (x) => x.acct, true) + r('Net cash flow', (x) => x.net, false, true) : '')
+        + (anyAcct ? r('Asset Management LLC account', (x) => x.acct, true) + r('Net cash flow savings', (x) => x.net, false, true) : '')
         + (anyPlan ? r("Kept in the owner's benefit plan", (x) => x.inPlan) : '')
         + (anyRecap ? r('Recapture tax on unwinding', (x) => x.recapture, true) : '')
         + r(`After ${c.years} years at ${pctOf(c.rate)}`, (x) => x.later, false, true));

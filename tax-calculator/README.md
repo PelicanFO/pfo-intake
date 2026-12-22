@@ -23,9 +23,10 @@ and Priorities. The code is in `src/site/` (`tax-step.js`, `tax-step.css`).
   are saved with the client under `form_data.__tax`.
 - **Total tax outlay** means tax + strategy contribution + planning fee. Savings are the reduction in it,
   also shown as a % of the current liability. **Gross cash flow savings** = tax saved − contribution & fees
-  before the Asset Management LLC account; **net cash flow** (= savings) takes out what goes into the account.
-- **LEAP recapture** (15-year unwind) is taxed as that year's only income.
-- **Optimal income buffer** (`optimalBuffer`): tries buffers from 5 to 90% and keeps the one that leaves the
+  before the Asset Management LLC account; **net cash flow savings** takes out what goes into the account.
+- **LEAP recapture** (15-year unwind) is taxed as that year's only income, unless other income for year 15 is entered
+  under *Strategy assumptions*.
+- **Suggested income buffer** (`optimalBuffer`): tries buffers from 5 to 50% and keeps the one that leaves the
   client furthest ahead after a 15-year unwind (savings invested + account − recapture) at a 7% return and 4%
   DRO servicing. Clients created from v1.26.0 on use it (`__tax.bufferAuto`), and it follows the selected
   strategies until the buffer is edited. Earlier clients keep theirs.
@@ -36,7 +37,8 @@ and Priorities. The code is in `src/site/` (`tax-step.js`, `tax-step.css`).
   limits (50% of AGI for the charitable gift; clients from before v1.15.3 with no saved selection keep the
   strategies recommended under the old 30% limit, 0.5% floor, 2/37 limit, carryforward), RMD start age by
   birth year, negative strategy amounts set to $0, and the excess business loss limit (v1.28.0; Film is sized
-  to what can be used this year). Still off: continuous brackets, AMT, the solar credit limit and the first-year IRA withdrawal tax.
+  to what can be used this year). Clients with no saved selection keep the strategies picked before the
+  limit; only their figures change. Still off: continuous brackets, AMT, the solar credit limit and the first-year IRA withdrawal tax.
 - **QBI inputs:** treatment comes from Scenario options, else the intake's "specified service field"
   question (`business_sstb`), else a guess from entity (C corp = none) and industry text. Business W-2
   wages come from Scenario options, else the intake (`biz_w2_wages`); blank = no wage limit. Sole
