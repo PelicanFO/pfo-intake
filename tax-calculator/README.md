@@ -22,10 +22,10 @@ and Priorities. The code is in `src/site/` (`tax-step.js`, `tax-step.css`).
   conversion, and under *Strategy assumptions* the planning fee and each strategy's assumptions)
   are saved with the client under `form_data.__tax`.
 - **Total tax outlay** means tax + strategy contribution + planning fee. Savings are the reduction in it,
-  also shown as a % of the current liability. **Gross cash flow savings** = tax saved − contribution & fees;
-  **net cash flow** adds the Asset Management LLC account.
+  also shown as a % of the current liability. **Gross cash flow savings** = tax saved − contribution & fees
+  before the Asset Management LLC account; **net cash flow** (= savings) takes out what goes into the account.
 - **LEAP recapture** (15-year unwind) is taxed as that year's only income.
-- **Optimal income buffer** (`optimalBuffer`): tries buffers from 0 to 90% and keeps the one that leaves the
+- **Optimal income buffer** (`optimalBuffer`): tries buffers from 5 to 90% and keeps the one that leaves the
   client furthest ahead after a 15-year unwind (savings invested + account − recapture) at a 7% return and 4%
   DRO servicing. Clients created from v1.26.0 on use it (`__tax.bufferAuto`), and it follows the selected
   strategies until the buffer is edited. Earlier clients keep theirs.

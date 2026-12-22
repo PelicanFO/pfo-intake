@@ -293,11 +293,13 @@ suite('Optimal income buffer', (t) => {
   const leap = { ...none, adv: ['leap'] };
   const auto = fd({ bufferAuto: true, plan: leap }), f = withAutoDb(auto), best = f.__tax.incomeBuffer;
   let top = null;
-  for (let n = 0; n <= 90; n++) { const v = aheadAtBuffer(auto, n / 100); if (v !== null && (top === null || v > top.v + 0.5)) top = { n, v }; }
+  for (let n = 5; n <= 90; n++) { const v = aheadAtBuffer(auto, n / 100); if (v !== null && (top === null || v > top.v + 0.5)) top = { n, v }; }
   t.close(best * 100, top.n, 0.001, `the same buffer as trying every 1% (${top.n}%)`);
   const P = planFor(f), lf = leapFacts(P.plan.res, P.a);
   t.close(leapAhead({ ...lf, savings: P.plan.savings, rate: 0.07, dro: 0.04 }, 15), top.v, 0.01, 'measured as savings + account − recapture after 15 years');
   t.ok(top.v > aheadAtBuffer(auto, 0) && top.v > aheadAtBuffer(auto, 0.1), 'further ahead than no buffer and 10%');
+  const high = { ...auto, w2_income: '500000' };
+  t.ok(aheadAtBuffer(high, 0) > aheadAtBuffer(high, 0.05) && optimalBuffer(high) === 0.05, 'never below 5%, even where 0% would do better');
   t.ok(JSON.stringify(withAutoDb(f)) === JSON.stringify(f), 'resolving twice changes nothing');
   const rate = AML.rate; AML.rate = 0.04;
   t.equal(optimalBuffer(auto), best, 'the growth controls on the page do not move it'); AML.rate = rate;

@@ -123,7 +123,7 @@ export const FORM1040_CSS = `
 .f1040.f2{max-width:1000px}
 .f1040.f2 td.v{width:112px}
 .f1040 tr.h td{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;background:#fff;border-bottom:1px solid #111;font-family:Arial,sans-serif;text-align:right}
-.f1040 td.v.c{background:#fff;color:#555}.f1040 td.v.c.dn{color:#1a7a3c}.f1040 td.v.c.up{color:#b80008}
+.f1040 td.v.c{background:#fff;color:#555}.f1040 td.v.c.dn{color:#1a7a3c}.f1040 td.v.c.up{color:#4b525b}
 .f1040 .fsched small{font-weight:400;font-size:10px}
 `;
 
@@ -145,7 +145,7 @@ function rowsHTML(Fs, rows, email = false) {
       if (o.skip && vals.every((x) => !v0(x))) return '';
       const B = (x) => (o.t ? `<b>${x}</b>` : x);
       const diff = two && vals[0] !== null && vals[1] !== null ? r0(vals[1]) - r0(vals[0]) : null;
-      const chg = diff ? `<font color="${(diff < 0) !== !!o.up ? '#1a7a3c' : '#b80008'}">${diff > 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('en-US')}</font>` : '';
+      const chg = diff ? `<font color="${(diff < 0) !== !!o.up ? '#1a7a3c' : '#4b525b'}">${diff > 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('en-US')}</font>` : '';
       return `<tr><td align="right"><b>${esc(n)}</b></td><td>${B(d)}</td>${vals.map((x) => `<td align="right">${x === null ? '' : B(fmt(x))}</td>`).join('')}${two ? `<td align="right">${chg}</td>` : ''}</tr>`;
     }).join('');
   }

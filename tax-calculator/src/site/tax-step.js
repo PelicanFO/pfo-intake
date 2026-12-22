@@ -382,7 +382,10 @@ function withDbAmount(fd) {
 // invested + the Asset Management LLC account − the recapture tax. Always at the default 7% return and 4%
 // DRO servicing, so the growth controls on the page (which aren't saved) never change the plan's figures.
 export const BUFFER_BASIS = Object.freeze({ years: 15, rate: 0.07, dro: 0.04 });
+// Maximizing dollars at 7% is also the IRR rule: extra LEAP is taken while the tax it saves now costs less than
+// 7% a year to repay at the unwind.
 export const DEFAULT_BUFFER = 0.1;   // when no strategy is affected by the buffer
+export const MIN_BUFFER = 0.05;      // the automatic buffer is never lower (user, 2026-12-21); an entered one can be
 
 /** Where the plan stands after 15 years at one buffer, or null when its advanced strategy doesn't lower tax. */
 export function aheadAtBuffer(fd, buffer) {
@@ -403,14 +406,15 @@ export function aheadAtBuffer(fd, buffer) {
   return leapAhead({ ...leapFacts(p.res, a), savings: p.savings, rate: BUFFER_BASIS.rate, dro: BUFFER_BASIS.dro }, BUFFER_BASIS.years);
 }
 
-/** The optimal buffer for the plan as selected (0–90%, to the nearest 1%): tries every 5%, then every 1% around the best two. */
+/** The optimal buffer for the plan as selected (5–90%, to the nearest 1%): tries every 5%, then every 1% around the best three. */
 export function optimalBuffer(fd = {}) {
   if (analyze(fd).income <= 0) return DEFAULT_BUFFER;
   const tried = new Map();
   const at = (n) => { if (!tried.has(n)) tried.set(n, aheadAtBuffer(fd, n / 100)); return tried.get(n); };
   const ranked = () => [...tried].filter(([, v]) => v !== null).sort((x, y) => (Math.abs(y[1] - x[1]) > 0.5 ? y[1] - x[1] : x[0] - y[0]));
-  for (let n = 0; n <= 90; n += 5) at(n);
-  for (const [n] of ranked().slice(0, 2)) for (let k = Math.max(0, n - 4); k <= Math.min(90, n + 4); k++) at(k);
+  const low = Math.round(MIN_BUFFER * 100);
+  for (let n = low; n <= 90; n += 5) at(n);
+  for (const [n] of ranked().slice(0, 3)) for (let k = Math.max(low, n - 4); k <= Math.min(90, n + 4); k++) at(k);
   const best = ranked()[0];
   return best ? best[0] / 100 : DEFAULT_BUFFER;
 }
@@ -1171,8 +1175,8 @@ function resultsHTML(P, tips, fd) {
 
 /**
  * Strategy comparison (v1.22.0, trial for Jack): every selected strategy run on its own, side by side,
- * then the plan together. Tax saved − contribution & fees = gross cash flow savings; + the Asset Management
- * LLC account = net cash flow; what stays in the owner's benefit plan (not cash flow); and where each stands after the LEAP term (net savings invested, the account grown — LEAP's net
+ * then the plan together. Tax saved − contribution & fees (before the account) = gross cash flow savings; − what
+ * goes into the Asset Management LLC account = net cash flow; what stays in the owner's benefit plan (not cash flow); and where each stands after the LEAP term (net savings invested, the account grown — LEAP's net
  * of DRO servicing — less LEAP's recapture tax on unwinding).
  */
 export function strategyComparison(P, { min = 2 } = {}) {
@@ -1192,7 +1196,7 @@ export function strategyComparison(P, { min = 2 } = {}) {
     const otherAcct = r.investmentAccount - leapAcct + (pl.sel.db ? +a.model.db.contribution || 0 : 0);
     const recapture = leap ? leap.recapture : 0;
     const later = pl.savings * Math.pow(1 + rate, T) + leapAcct * Math.pow(1 + rate - dro, T) + otherAcct * Math.pow(1 + rate, T) - recapture;
-    return { taxSaved: pl.savings + costs, costs, net: pl.savings, recapture, later, acct: leapAcct, netCash: pl.savings + leapAcct, inPlan: otherAcct };
+    return { taxSaved: pl.savings + costs, costs, net: pl.savings, recapture, later, acct: leapAcct, gross: pl.savings + leapAcct, inPlan: otherAcct };
   };
   const cols = parts.length > 1 ? parts.map((x) => ({ label: x.label, key: x.key, ...figures(computePlan(ctx, normalize(ctx, x.sel))) })) : [];
   cols.push({ label: 'Plan (together)', key: 'plan', total: true, ...figures(plan) });
@@ -1210,9 +1214,9 @@ function strategyComparisonHTML(P) {
   const body = `<div class="tx-table-wrap"><table class="tx-compare tx-cmp">
     <thead><tr><th></th>${cols.map((x) => `<th${x.total ? ' class="tx-cmp-total"' : ''}>${esc(x.label)}</th>`).join('')}</tr></thead><tbody>
     ${row('Tax saved', (x) => x.taxSaved)}
-    ${row('Contribution & fees', (x) => x.costs, { neg: true })}
-    ${row('Gross cash flow savings', (x) => x.net, { strong: true })}
-    ${anyAcct ? row('Asset Management LLC account', (x) => x.acct) + row('Net cash flow', (x) => x.netCash, { strong: true }) : ''}
+    ${row(anyAcct ? 'Contribution & fees (excl. account)' : 'Contribution & fees', (x) => x.costs - x.acct, { neg: true })}
+    ${row('Gross cash flow savings', (x) => x.gross, { strong: true })}
+    ${anyAcct ? row('Asset Management LLC account', (x) => x.acct, { neg: true }) + row('Net cash flow', (x) => x.net, { strong: true }) : ''}
     ${anyPlan ? row("Kept in the owner's benefit plan", (x) => x.inPlan) : ''}
     ${anyRecap ? row('Recapture tax on unwinding', (x) => x.recapture, { neg: true }) : ''}
     ${row(`After ${T} years at ${pctOf(rate)}`, (x) => x.later, { strong: true })}
@@ -1802,8 +1806,9 @@ const yrsText = (be) => (be < 10 ? be.toFixed(1).replace(/\.0$/, '') : String(Ma
 
 /**
  * "If you unwind after 15 years", laid out as Jack wrote it (2026-12-19): today (tax saved − contribution &
- * Admin Fee = gross cash flow savings, the only money there is to invest; + the account = net cash flow), after
- * 15 years (each grows, the account net of the DRO servicing interest = value at 15 years) and at unwind
+ * Admin Fee, before the account = gross cash flow savings; − the part of the contribution put in the account,
+ * an outflow today = net cash flow, the only money there is to invest), after 15 years (the savings grow and the
+ * account comes back net of the DRO servicing interest = value at 15 years) and at unwind
  * (− recapture = ahead).
  */
 export function unwindRows({ acct, savings, recapture, contribution }) {
@@ -1816,14 +1821,14 @@ export function unwindRows({ acct, savings, recapture, contribution }) {
     groups: [
       ['Today', [
         { label: 'Tax saved', v: savings + contribution, kind: 'saved' },
-        { label: 'Less contribution + Admin Fee', v: -contribution, kind: 'cost' },
-        { label: 'Gross cash flow savings', v: savings, total: true, good: true, kind: 'net' },
-        { label: 'Plus Asset Management LLC account', v: acct, kind: 'acct' },
-        { label: 'Net cash flow', v: savings + acct, total: true, kind: 'sub' },
+        { label: 'Less contribution + Admin Fee (excl. account)', v: -(contribution - acct), kind: 'cost' },
+        { label: 'Gross cash flow savings', v: savings + acct, total: true, kind: 'sub' },
+        { label: 'Less Asset Management LLC account', v: -acct, kind: 'cost' },
+        { label: 'Net cash flow', v: savings, total: true, good: true, kind: 'net' },
       ]],
       [`After ${T} years (${pctOf(rate)} growth)`, [
         { label: 'Tax savings grow', v: savT - savings, reach: savT, kind: 'grow' },
-        { label: 'Account grows, net of interest', v: acctT - acct, reach: acctT, kind: 'acct' },
+        { label: 'Account comes back, net of interest', v: acctT, kind: 'acct' },
         { label: `Value at ${T} years`, v: value, total: true, kind: 'sub' },
       ]],
       ['At unwind', [
@@ -2041,8 +2046,8 @@ export function planReportHTML(fd, P, a, clientName = '') {
       const anyRecap = c.cols.some((x) => x.recapture > 0.5), anyAcct = c.cols.some((x) => x.acct > 0.5), anyPlan = c.cols.some((x) => x.inPlan > 0.5);
       const r = (label, f, neg, b) => `<tr>${td(b ? `<b>${esc(label)}</b>` : esc(label))}${c.cols.map((x) => cell(f(x), neg, b)).join('')}</tr>`;
       out += table(h('Strategy comparison') + `<tr>${td('')}${c.cols.map((x) => num(`<b>${esc(x.label)}</b>`, 'color:#0f2535;')).join('')}</tr>`
-        + r('Tax saved', (x) => x.taxSaved) + r('Contribution & fees', (x) => x.costs, true) + r('Gross cash flow savings', (x) => x.net, false, true)
-        + (anyAcct ? r('Asset Management LLC account', (x) => x.acct) + r('Net cash flow', (x) => x.netCash, false, true) : '')
+        + r('Tax saved', (x) => x.taxSaved) + r(anyAcct ? 'Contribution & fees (excl. account)' : 'Contribution & fees', (x) => x.costs - x.acct, true) + r('Gross cash flow savings', (x) => x.gross, false, true)
+        + (anyAcct ? r('Asset Management LLC account', (x) => x.acct, true) + r('Net cash flow', (x) => x.net, false, true) : '')
         + (anyPlan ? r("Kept in the owner's benefit plan", (x) => x.inPlan) : '')
         + (anyRecap ? r('Recapture tax on unwinding', (x) => x.recapture, true) : '')
         + r(`After ${c.years} years at ${pctOf(c.rate)}`, (x) => x.later, false, true));
@@ -2055,9 +2060,9 @@ export function planReportHTML(fd, P, a, clientName = '') {
       const savings = P.sel.adv.length === 1 && share ? share.amount : plan.savings;
       if (lf.recapture > 0.5) {
         const u = unwindRows({ ...lf, savings });
-        const line = (x) => `<tr>${td(x.total ? `<b>${esc(x.label)}</b>` : esc(x.label), x.good ? 'color:#1a7a3c;' : '')}${num(`${x.total ? '<b>' : ''}${x.v < 0 ? '−' : x.total ? '' : '+'}${money(Math.abs(x.v))}${x.total ? '</b>' : ''}`, x.good ? 'color:#1a7a3c;' : x.v < 0 ? 'color:#b80008;' : '')}${num(x.reach !== undefined ? `→ ${money(x.reach)}` : '', 'color:#888;')}</tr>`;
+        const line = (x) => `<tr>${td(x.total ? `<b>${esc(x.label)}</b>` : esc(x.label), x.good ? 'color:#1a7a3c;' : '')}${num(`${x.total ? '<b>' : ''}${x.v < 0 ? '−' : x.total ? '' : '+'}${money(Math.abs(x.v))}${x.total ? '</b>' : ''}`, x.good ? 'color:#1a7a3c;' : x.v < 0 ? 'color:#4b525b;' : '')}${num(x.reach !== undefined ? `→ ${money(x.reach)}` : '', 'color:#888;')}</tr>`;
         out += table(h(`LEAP: if you unwind after ${u.T} years`) + u.groups.map(([t, list]) => `<tr>${td(esc(t), 'font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#888;')}${td('')}${td('')}</tr>${list.filter((x) => x.total || Math.abs(x.v) > 0.5).map(line).join('')}`).join('')
-          + `<tr>${td(`<b>${u.ahead < 0 ? 'Behind' : 'Ahead'} after unwinding</b>`)}${num(`<b>${u.ahead < 0 ? '−' : ''}${money(Math.abs(u.ahead))}</b>`, `color:${u.ahead < 0 ? '#b80008' : '#1a7a3c'};`)}${td('')}</tr>`, 80);
+          + `<tr>${td(`<b>${u.ahead < 0 ? 'Behind' : 'Ahead'} after unwinding</b>`)}${num(`<b>${u.ahead < 0 ? '−' : ''}${money(Math.abs(u.ahead))}</b>`, `color:${u.ahead < 0 ? '#4b525b' : '#1a7a3c'};`)}${td('')}</tr>`, 80);
       }
     }
   }
