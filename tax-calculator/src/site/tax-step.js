@@ -28,7 +28,7 @@ export * from './years.js';
 
 export const SITE_RULES = {
   ...ALL_OFF, clampNegative: true, standardDeduction: true, stateStandardDeduction: true,
-  capitalGainsStacking: true, niit: true, qbi: true, medicareSurtax: true, charitableLimits: true, rmdStartAge: true,
+  capitalGainsStacking: true, niit: true, qbi: true, medicareSurtax: true, charitableLimits: true, rmdStartAge: true, excessBusinessLoss: true,
 };
 
 // Specified service trades or businesses (§199A(d)(2)): guessed from the intake's industry text.

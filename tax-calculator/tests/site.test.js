@@ -46,7 +46,7 @@ suite('Site: DB plan and Roth conversion suggestions', (t) => {
   const r = suggestions({ ...LA, age: '68', interest_income: '40000', qualified_dividends: '80000', nw_view: 'simple', nw_tax_deferred: '1,000,000' }).find((x) => x.kind === 'roth');
   t.ok(r && /Converting about/.test(r.text) && r.savings > 2000, `retiree gets a standalone Roth suggestion (${r && r.text})`);
   // High earner: a conversion only helps when paired with a strategy.
-  const h = suggestions({ ...LA, age: '55', w2_income: '900000', nw_view: 'simple', nw_tax_deferred: '600000' }).find((x) => x.kind === 'roth');
+  const h = suggestions({ ...LA, age: '55', w2_income: '400000', nw_view: 'simple', nw_tax_deferred: '600000' }).find((x) => x.kind === 'roth');
   t.ok(h && /paired with/.test(h.text), `high earner gets a paired Roth suggestion (${h && h.text})`);
   t.equal(kinds({ ...LA, w2_income: '400000', nw_view: 'simple', nw_tax_deferred: '10000' }), '', 'tiny balance: no Roth suggestion');
 });
@@ -60,10 +60,22 @@ suite('Site: DB and Roth suggestions scale with the client', (t) => {
   const big = dbAt({ ...LA, age: '62', business_income: '3000000' });
   t.ok(mid > 300000 && big > mid && big <= dbMaxForAge('62'), `larger, older owners get larger DB contributions (${mid}, ${big})`);
   const rothAt = (fd) => (suggestions(fd).find((x) => x.kind === 'roth') || {}).amount || 0;
-  const r1 = rothAt({ ...LA, age: '60', w2_income: '900000', nw_view: 'simple', nw_tax_deferred: '600000' });
-  const r2 = rothAt({ ...LA, age: '60', w2_income: '2000000', nw_view: 'simple', nw_tax_deferred: '5000000' });
-  t.ok(r2 > 1000000 && r2 > r1, `Roth conversions go past $1M for large clients (${r1}, ${r2})`);
-  t.ok(r2 <= 4000000, 'one year is capped at 2× income');
+  const r1 = rothAt({ ...LA, age: '60', w2_income: '400000', nw_view: 'simple', nw_tax_deferred: '300000' });
+  const r2 = rothAt({ ...LA, age: '60', business_income: '6000000', nw_view: 'simple', nw_tax_deferred: '10000000' });
+  t.ok(r2 >= 1000000 && r2 > r1 && r1 > 0, `Roth conversions reach $1M for large business owners (${r1}, ${r2})`);
+  t.ok(r2 <= 12000000, 'one year is capped at 2× income');
+  t.equal(rothAt({ ...LA, age: '60', w2_income: '2000000', nw_view: 'simple', nw_tax_deferred: '5000000' }), 0, 'W-2 already uses all the Film loss the limit allows: no paired conversion');
+});
+
+suite('Site: excess business loss limit', (t) => {
+  const run = (fd, tax = {}) => analyze({ filing_status: 'Married filing jointly', state: 'Louisiana', ...fd, __tax: { dbContribution: 0, ...tax } }).comparison.blocks.base.scenarios;
+  const loss = (r) => r.situation.businessLosses[0].amount;
+  const s = run({ w2_income: '1000000', business_income: '250000' });
+  t.close(loss(s.film), 250000 + 512000, 0.01, 'joint: Film sized to business income + $512,000');
+  t.close(s.film.return.carryforwards.nol, 0, 0.01, 'nothing bought that cannot be used this year');
+  t.close(loss(run({ w2_income: '1000000', filing_status: 'Single' }).film), 256000, 0.01, 'single: $256,000 with no business income');
+  t.close(loss(run({ w2_income: '1000000', business_income: '250000' }, { incomeBuffer: 0.05 }).film), 762000, 0.01, 'a buffer above the limit does not shrink it further');
+  t.close(loss(run({ business_income: '1500000' }).leap), 1500000, 0.01, 'LEAP offsets business income only: not limited');
 });
 
 suite('Site: LEAP growth projection', (t) => {

@@ -16,7 +16,7 @@ export default {
   ],
   notes: [
     'Assumes the deduction is a non-passive trade or business loss the client can use against wages (material participation and at-risk rules are not tested).',
-    'Subject to the excess business loss limit when that correction is on.',
+    'Subject to the excess business loss limit when that correction is on; the automatic size never buys more than can be used this year.',
   ],
 
   apply(ctx, p, sizing) {
@@ -25,6 +25,7 @@ export default {
       what: 'Film income offset',
       auto: () => [cur.agi * p.offsetPct, `${pct(p.offsetPct, 0)} × ${money(cur.agi)} income`],
       current: cur,
+      cap: ctx.usableLoss(),
     });
     ctx.addBusinessLoss({ id: 'film', label: 'Film production deduction (K-1)', amount: offset, qbi: true, calc: ctx.lastSizing });
     const contribution = offset / p.multiple * (1 - p.riaDiscount);
