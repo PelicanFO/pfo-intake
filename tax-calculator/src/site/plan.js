@@ -171,8 +171,8 @@ export function computePlan(ctx, sel) {
   const baseline = a.comparison.blocks[block].baseline;
   const outlay = res.rows.totalOutlay + payrollCost + itemCosts - corpSavings;
   const savings = baseline - outlay;
-  // Liability shown to the client: tax + strategy contributions + payroll costs (fee kept apart, as elsewhere).
-  const liability = outlay - res.rows.fee;
+  // Total tax outlay shown to the client: tax + strategy contributions + payroll costs + planning fee.
+  const liability = outlay;
   return { sel, block, scenario, res, baseline, savings, liability, rent, payDeduction, payrollCost, corpSavings, items, itemCosts, itemCorpSavings,
     businessIncomeLeft: (+a.model.profile.businessIncome || 0) - (entity.kind === 'ccorp' ? 0 : rent + payDeduction) };
 }

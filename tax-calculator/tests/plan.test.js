@@ -109,7 +109,7 @@ suite('Plan: the advisor selects the strategies', (t) => {
 });
 
 suite('LEAP: invested tax savings repay the recapture tax', (t) => {
-  // Net tax savings $92,919 invested at 7% against a $259,960 recapture tax.
+  // Gross cash flow savings of $92,919 invested at 7% against a $259,960 recapture tax.
   const be = recaptureRepaid({ savings: 92919, recapture: 259960, rate: 0.07 });
   t.close(92919 * Math.pow(1.07, be), 259960, 0.5, `repaid in ${be.toFixed(1)} years`);
   t.ok(recaptureRepaid({ savings: 92919, recapture: 259960, rate: 0.1 }) < be, 'a higher return repays sooner');
@@ -125,7 +125,15 @@ suite('LEAP: invested tax savings repay the recapture tax', (t) => {
   t.close(o.longTerm + o.shortTerm + o.ordinary, lf.cgK1, 0.01, 'the capital-gain K-1 is split by what it offset');
   t.close(lf.recapture, recaptureTax(P.a, { ordinary: lf.bizK1 + o.ordinary, shortTerm: o.shortTerm, longTerm: o.longTerm }), 0.01, 'recapture: business K-1 as ordinary income, capital K-1 by the gains it offset');
   const ord = recaptureTax(P.a, { ordinary: 100000 }), st = recaptureTax(P.a, { shortTerm: 100000 }), lt = recaptureTax(P.a, 100000);
-  t.ok(ord > 100000 * 0.37 && st >= ord && lt < ord, `ordinary ${(ord / 1000).toFixed(1)}%, short-term ${(st / 1000).toFixed(1)}%, long-term ${(lt / 1000).toFixed(1)}%`);
+  // The unwind year assumes no other income: brackets fill from the bottom, after the standard deduction.
+  t.ok(ord > 0 && ord < 100000 * 0.15 && st >= ord && lt < ord, `ordinary ${(ord / 1000).toFixed(1)}%, short-term ${(st / 1000).toFixed(1)}%, long-term ${(lt / 1000).toFixed(1)}%`);
+  const Phi = planFor(client({ w2_income: '900000', __tax: { ...(fd.__tax || {}), deductions: [{ kind: 'mortgage', label: 'Mortgage', amount: 60000, scope: 'plan' }] } }));
+  t.close(recaptureTax(Phi.a, { ordinary: 500000 }), recaptureTax(P.a, { ordinary: 500000 }), 0.01, "recapture tax doesn't depend on this year's income or deductions");
+  t.ok(recaptureTax(P.a, { ordinary: 1000000 }) > 2 * recaptureTax(P.a, { ordinary: 500000 }), 'a larger recapture climbs the brackets');
+  // The planning fee is part of the total tax outlay, so outlay before − after = savings.
+  const Pf = planFor({ ...fd, __tax: { ...(fd.__tax || {}), planningFee: 5000, plan: { ...none, adv: ['leap'] } } });
+  t.close(Pf.plan.baseline - Pf.plan.liability, Pf.plan.savings, 0.01, 'total tax outlay includes the planning fee');
+  t.close(Pf.plan.liability - P.plan.liability, 5000, 0.01, 'a $5,000 fee raises the outlay by $5,000');
   // A loss that offset short-term gains comes back short-term.
   const fd2 = { ...fd, __tax: { ...(fd.__tax || {}), plan: { ...none, adv: ['leap'] } } };
   const P2 = planFor(fd2), sit2 = P2.plan.res.situation;
