@@ -35,8 +35,8 @@ and Priorities. The code is in `src/site/` (`tax-step.js`, `tax-step.css`).
   limit when the business's wages are known), self-employment and Additional Medicare tax, charitable
   limits (50% of AGI for the charitable gift; clients from before v1.15.3 with no saved selection keep the
   strategies recommended under the old 30% limit, 0.5% floor, 2/37 limit, carryforward), RMD start age by
-  birth year, and negative strategy amounts set to $0. Still off: continuous brackets, excess business
-  loss limit, AMT, the solar credit limit and the first-year IRA withdrawal tax.
+  birth year, negative strategy amounts set to $0, and the excess business loss limit (v1.28.0; Film is sized
+  to what can be used this year). Still off: continuous brackets, AMT, the solar credit limit and the first-year IRA withdrawal tax.
 - **QBI inputs:** treatment comes from Scenario options, else the intake's "specified service field"
   question (`business_sstb`), else a guess from entity (C corp = none) and industry text. Business W-2
   wages come from Scenario options, else the intake (`biz_w2_wages`); blank = no wage limit. Sole

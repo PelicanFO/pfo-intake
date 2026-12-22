@@ -215,7 +215,7 @@ export class ScenarioContext {
    * Resolve a sizing input: a number (manual), { fillToBracket: rate } (bring taxable income down to
    * the top of that bracket), or null (the strategy's default rule).
    */
-  size(spec, { what, auto, current, noFill }) {
+  size(spec, { what, auto, current, noFill, cap = null }) {
     let amount, how;
     if (typeof spec === 'number') { amount = spec; how = 'manual input'; }
     else if (spec && spec.fillToBracket && !noFill) {
@@ -229,10 +229,20 @@ export class ScenarioContext {
       amount *= 1 - this.buffer;
       how = `${how}, less the ${pct(this.buffer, 0)} income buffer`;
     }
+    if (typeof spec !== 'number' && cap !== null && amount > cap) {
+      amount = cap;
+      how = `${money(cap)} most usable this year (business loss limit)`;
+    }
     amount = this.clamp(amount, what);
     this.lastSizing = how;
     this.log.line(what, amount, { calc: how, kind: 'input' });
     return amount;
+  }
+  /** The most strategy loss usable this year under the excess business loss limit (null when the limit is off). */
+  usableLoss() {
+    if (!this.rules.excessBusinessLoss) return null;
+    const biz = this.sit.income.business, used = this.sit.businessLosses.reduce((s, x) => s + x.amount, 0);
+    return Math.max(0, biz + this.T.excessBusinessLoss[this.sit.filingStatus] - used);
   }
   addBusinessLoss(x) { this.sit.businessLosses.push(x); }
   addCapitalLoss(x) { this.sit.capitalLosses.push(x); }
